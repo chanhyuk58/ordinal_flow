@@ -22,60 +22,46 @@ torch.set_num_interop_threads(1)
 # ============================================================
 # Load & Prepare Data
 # ============================================================
-df = pd.read_csv("../replication_data/Mattingly2023a.csv")
+df = pd.read_csv("../replication_data/Mattingly2023a.csv", low_memory=False)
 
-# Recode variables
-df["f_political_model"] = pd.factorize(df["political_model"], sort=True)[0] + 1
-df["f_econ_model"] = pd.factorize(df["econ_model"], sort=True)[0] + 1
-df["f_world_leader"] = pd.factorize(df["world_leader"], sort=True)[0] + 1
+# Follow the authors' primary specification (6. primary_analysis.R):
+#   lm_robust(political_model ~ treatment + country + gender + age + education
+#             + national_pride + leftright, data = clean)
+# i.e. the full `clean` data with the 4-arm treatment factor (Control = reference),
+# per-outcome listwise deletion (N = 5,952), and the contrast China vs Control.
+COVS = ["age", "education", "national_pride", "leftright"]
+df = df.dropna(subset=["political_model", "treatment", "country", "gender"] + COVS).copy()
+df["country"] = df["country"].astype(int)
+df["gender"] = df["gender"].astype(int)
 
-df = pd.concat([df, pd.get_dummies(df.treatment, prefix="treatment")], axis=1)
-df = pd.concat([df, pd.get_dummies(df.country, prefix="country")], axis=1)
-df = pd.concat([df, pd.get_dummies(df.gender, prefix="gender")], axis=1)
+y = df["political_model"].astype(int).to_numpy()          # 1..6, higher = prefer China's model
+ARMS = ["China", "USA", "Competition"]                      # reference arm: Control
+T_pd = pd.DataFrame({f"treatment_{a}": (df["treatment"] == a).astype(float) for a in ARMS}, index=df.index)
+C_pd = pd.get_dummies(df["country"], prefix="country", dtype=float).drop(columns="country_3")
+G_pd = (df["gender"] == 1).astype(float).rename("gender_1")
 
-# Subset lists
-var_list = (["f_political_model", "f_econ_model", "f_world_leader", "age", "education", "national_pride", "leftright"] +
-            [col for col in df if col.startswith("treatment")] + 
-            [col for col in df if col.startswith("country")] + 
-            [col for col in df if col.startswith("gender")]
-            )
-cov_list = (["age", "education", "national_pride", "leftright"] +
-            [col for col in df if col.startswith("treatment")] + 
-            [col for col in df if col.startswith("country")] + 
-            [col for col in df if col.startswith("gender")]
-            )
-cov_list2 = (["age", "education", "national_pride", "leftright"] +
-            [col for col in df if col.startswith("country")] + 
-            [col for col in df if col.startswith("gender")]
-            )
-
-df_cleaned = df.loc[:, var_list].dropna()
-
-# Extract target y
-y_pd = df_cleaned["f_political_model"]
-y = y_pd.to_numpy(dtype=int)
-
-# Extract Covariates X and Heteroskedastic Covariates Z
-X_pd = df_cleaned[cov_list].drop(["treatment", "treatment_Control", "country", "country_3", "gender", "gender_0"], axis=1, errors='ignore')
-Z_pd = df_cleaned[cov_list2].drop(["country", "country_3", "gender", "gender_0"], axis=1, errors='ignore')
+X_pd = pd.concat([df[COVS].astype(float), T_pd, C_pd, G_pd], axis=1)
+Z_pd = pd.concat([df[COVS].astype(float), C_pd, G_pd], axis=1)   # threshold covariates: no treatment
 
 X = X_pd.to_numpy(dtype=float)
 Z = Z_pd.to_numpy(dtype=float)
-
 J = len(np.unique(y))
 
-# Dynamically identify the treatment index of the first active treatment group
-treatment_cols = [col for col in X_pd.columns if col.startswith("treatment_")]
-primary_treatment_col = treatment_cols[0]
+primary_treatment_col = "treatment_China"
 treatment_idx = X_pd.columns.get_loc(primary_treatment_col)
+# Other arms are set to 0 in both counterfactuals -> China vs Control for every respondent
+zero_idx = [X_pd.columns.get_loc(f"treatment_{a}") for a in ARMS if a != "China"]
+arm = df["treatment"].astype(str).to_numpy()               # bootstrap strata
+in_contrast = np.isin(arm, ["China", "Control"])           # for the empirical benchmark
 
 print(f"Data Loaded: N={X.shape[0]}, J={J}")
-print(f"Evaluating treatment effect for: '{primary_treatment_col}' (Index: {treatment_idx})")
+print(f"Evaluating treatment effect for: '{primary_treatment_col}' vs Control (Index: {treatment_idx}; zeroed: {zero_idx})")
 
 # ============================================================
 # Helper: Empirical Estimator
 # ============================================================
 def get_empirical_effects(y_arr, d_arr, num_classes):
+    """d_arr: 1 = China arm, 0 = Control arm (callers pass only units in those two arms)."""
     p = {}
     for val in [0, 1]:
         mask = (d_arr == val)
@@ -95,30 +81,32 @@ def get_empirical_effects(y_arr, d_arr, num_classes):
 # Single Parallel Bootstrap Task
 # ============================================================
 def run_one_bootstrap(rep_id, seed):
-    """Runs a single stratified bootstrap replication across all models."""
+    """Runs a single arm-stratified bootstrap replication across all models."""
     rng = np.random.default_rng(seed)
     n = len(y)
     torch.set_num_threads(1)
 
     
+    # stratified by treatment arm (design-based resampling)
     idx = np.empty(n, dtype=int)
-    for c in np.unique(y):
-        c_indices = np.where(y == c)[0]
-        idx[y == c] = rng.choice(c_indices, size=len(c_indices), replace=True)
+    for a in np.unique(arm):
+        a_indices = np.where(arm == a)[0]
+        idx[arm == a] = rng.choice(a_indices, size=len(a_indices), replace=True)
         
     Xb, yb, Zb = X[idx], y[idx], Z[idx]
+    cb = in_contrast[idx]
     
-    emp_b = get_empirical_effects(yb, Xb[:, treatment_idx].astype(int), J)
-    op_b, _ = fit_ordered_sm_baseline(Xb, yb, treatment_idx=treatment_idx, link="probit")
-    ol_b, _ = fit_ordered_sm_baseline(Xb, yb, treatment_idx=treatment_idx, link="logit")
+    emp_b = get_empirical_effects(yb[cb], Xb[cb, treatment_idx].astype(int), J)
+    op_b, _ = fit_ordered_sm_baseline(Xb, yb, treatment_idx=treatment_idx, link="probit", zero_idx=zero_idx)
+    ol_b, _ = fit_ordered_sm_baseline(Xb, yb, treatment_idx=treatment_idx, link="logit", zero_idx=zero_idx)
     
     sf_model = StructuredOrdinalFlow(J=J, q=Zb.shape[1], flow_bins=16, bounds=10.0)
     sf_model.fit(Xb, yb, Z=Zb, epochs=30, lr=5e-3, use_lbfgs=True, verbose=False)
-    sf_b = sf_model.compute_effects(Xb, treatment_idx=treatment_idx, Z=Zb)
+    sf_b = sf_model.compute_effects(Xb, treatment_idx=treatment_idx, Z=Zb, zero_idx=zero_idx)
     
-    mf_model = ModelFreeOrdinalFlow(J=J, flow_bins=16, bounds=10.0)
+    mf_model = ModelFreeOrdinalFlow(J=J, flow_bins=J, bounds=10.0)
     mf_model.fit(Xb, yb, epochs=30, lr=1e-2, use_lbfgs=True, verbose=False)
-    mf_b = mf_model.compute_effects(Xb, treatment_idx=treatment_idx)
+    mf_b = mf_model.compute_effects(Xb, treatment_idx=treatment_idx, zero_idx=zero_idx)
     
     return emp_b, op_b, ol_b, sf_b, mf_b
 
@@ -128,21 +116,21 @@ def run_one_bootstrap(rep_id, seed):
 if __name__ == "__main__":
     # 1. Compute Main Estimates
     print("\nComputing main point estimates...")
-    empirical_est = get_empirical_effects(y, X[:, treatment_idx].astype(int), J)
-    oprobit_est, _ = fit_ordered_sm_baseline(X, y, treatment_idx=treatment_idx, link="probit")
-    ologit_est, _ = fit_ordered_sm_baseline(X, y, treatment_idx=treatment_idx, link="logit")
+    empirical_est = get_empirical_effects(y[in_contrast], X[in_contrast, treatment_idx].astype(int), J)
+    oprobit_est, _ = fit_ordered_sm_baseline(X, y, treatment_idx=treatment_idx, link="probit", zero_idx=zero_idx)
+    ologit_est, _ = fit_ordered_sm_baseline(X, y, treatment_idx=treatment_idx, link="logit", zero_idx=zero_idx)
     
     sf_model = StructuredOrdinalFlow(J=J, q=Z.shape[1], flow_bins=16, bounds=10.0)
     sf_model.fit(X, y, Z=Z, epochs=200, lr=5e-3, use_lbfgs=True, verbose=False)
-    structured_est = sf_model.compute_effects(X, treatment_idx=treatment_idx, Z=Z)
+    structured_est = sf_model.compute_effects(X, treatment_idx=treatment_idx, Z=Z, zero_idx=zero_idx)
     
-    mf_model = ModelFreeOrdinalFlow(J=J, flow_bins=16, bounds=10.0)
+    mf_model = ModelFreeOrdinalFlow(J=J, flow_bins=J, bounds=10.0)
     mf_model.fit(X, y, epochs=200, lr=1e-2, use_lbfgs=True, verbose=False)
-    model_free_est = mf_model.compute_effects(X, treatment_idx=treatment_idx)
+    model_free_est = mf_model.compute_effects(X, treatment_idx=treatment_idx, zero_idx=zero_idx)
 
     # 2. Parallel Bootstrap Loop
     B = 100  # Number of Bootstrap replications
-    print(f"\nRunning B={B} Stratified Bootstraps in parallel...")
+    print(f"\nRunning B={B} arm-stratified bootstraps in parallel...")
 
     max_workers = int(os.environ.get("LSB_DJOB_NUMPROC", 
                      os.environ.get("SLURM_CPUS_PER_TASK", 

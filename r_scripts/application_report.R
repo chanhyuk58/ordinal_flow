@@ -8,78 +8,70 @@ dir.create(here("tables"), recursive = TRUE, showWarnings = FALSE)
 
 # Okabe-Ito color palette for Colorblind safety
 okabe_ito <- c(
-  "empirical"        = "#999999",  # Gray
-  "oprobit"          = "#E69F00",  # Orange
-  "ologit"           = "#56B4E9",  # Sky Blue
-  "structured flow"  = "#009E73",  # Bluish Green
-  "model_free flow"  = "#CC79A7"   # Reddish Purple
+  "empirical"          = "#999999",  # Gray
+  "oprobit"            = "#E69F00",  # Orange
+  "ologit"             = "#56B4E9",  # Sky Blue
+  "structured flow"    = "#009E73",  # Bluish Green
+  "structured flow dz" = "#F0E442",  # Yellow
+  "model_free flow"    = "#CC79A7",  # Reddish Purple
+  "shrink flow"        = "#D55E00"   # Vermillion
 )
 
 model_labels <- c(
-  "empirical"        = "Empirical",
-  "oprobit"          = "Ordered Probit",
-  "ologit"           = "Ordered Logit",
-  "structured flow"  = "Structured Flow",
-  "model_free flow"  = "Model-Free Flow"
+  "empirical"          = "Empirical",
+  "oprobit"            = "Ordered Probit",
+  "ologit"             = "Ordered Logit",
+  "structured flow"    = "Structured Flow",
+  "structured flow dz" = "Structured Flow (treatment in thresholds)",
+  "model_free flow"    = "Model-Free Flow",
+  "shrink flow"        = "Shrinkage Flow (CV)"
 )
 
 # =====================================================================
-# Helper: LaTeX Table Generator
+# Helper: LaTeX Table Generator (columns = the models present in the file, in okabe_ito order)
 # =====================================================================
-export_latex_table <- function(data_path, output_filename, J, title_label) {
+export_latex_table <- function(data_path, output_filename, J, title_label, empirical_label = "Empirical") {
   df_raw <- read.csv(data_path)
-  
-  # Format cells as Estimate (Std. Error)
+  models <- intersect(names(okabe_ito), unique(df_raw$model))
+  labs_tab <- model_labels[models]
+  labs_tab["empirical"] <- empirical_label
+
   df_wide <- df_raw %>%
-    mutate(
-      formatted = sprintf("%.3f (%.3f)", estimate, se),
-      model = factor(model, levels = names(okabe_ito))
-    ) %>%
+    filter(model %in% models) %>%
+    mutate(formatted = sprintf("%.3f (%.3f)", estimate, se)) %>%
     select(model, metric, index, formatted) %>%
     pivot_wider(names_from = model, values_from = formatted)
-  
-  # Group and order rows logically
+
+  cells <- function(row) paste(sapply(models, function(m) row[[m]]), collapse = " & ")
   rows_wasserstein <- df_wide %>% filter(metric == "wasserstein_unit")
   rows_category <- df_wide %>% filter(metric == "category_effect") %>% arrange(index)
   rows_cum_ge <- df_wide %>% filter(metric == "cum_ge_effect") %>% arrange(index)
-  
+  ncol <- length(models) + 1
+
   latex <- c(
     "\\begin{table}[htbp]",
     "\\centering",
     sprintf("\\caption{Empirical Application Estimates: %s}", title_label),
     sprintf("\\label{tab:%s}", gsub(".tex", "", output_filename)),
     "\\small",
-    "\\begin{tabular}{lccccc}",
+    sprintf("\\resizebox{\\textwidth}{!}{\\begin{tabular}{l%s}", strrep("c", length(models))),
     "\\toprule",
-    "\\textbf{Metric / Category} & \\textbf{Empirical} & \\textbf{Ordered Probit} & \\textbf{Ordered Logit} & \\textbf{Structured Flow} & \\textbf{Model-Free Flow} \\\\",
+    paste0("\\textbf{Metric / Category} & ",
+           paste(sprintf("\\textbf{%s}", labs_tab), collapse = " & "), " \\\\"),
     "\\midrule",
-    # 1. Wasserstein
-    sprintf("Wasserstein Unit & %s & %s & %s & %s & %s \\\\",
-            rows_wasserstein$empirical, rows_wasserstein$oprobit, rows_wasserstein$ologit, 
-            rows_wasserstein$`structured flow`, rows_wasserstein$`model_free flow`),
+    sprintf("Wasserstein Unit & %s \\\\", cells(rows_wasserstein[1, ])),
     "\\midrule",
-    "\\multicolumn{6}{l}{\\textit{Category Effects (AME)}} \\\\"
+    sprintf("\\multicolumn{%d}{l}{\\textit{Category Effects (AME)}} \\\\", ncol)
   )
-  
-  # 2. Category Effects
-  for (i in 1:nrow(rows_category)) {
-    row <- rows_category[i, ]
-    latex <- c(latex, sprintf("  Category %d & %s & %s & %s & %s & %s \\\\",
-                              row$index, row$empirical, row$oprobit, row$ologit, 
-                              row$`structured flow`, row$`model_free flow`))
+  for (i in seq_len(nrow(rows_category))) {
+    latex <- c(latex, sprintf("  Category %d & %s \\\\", rows_category$index[i], cells(rows_category[i, ])))
   }
-  
-  # 3. Cumulative GE Effects
-  latex <- c(latex, "\\midrule", "\\multicolumn{6}{l}{\\textit{Cumulative Generalization Effects (CGE)}} \\\\")
-  for (i in 1:nrow(rows_cum_ge)) {
-    row <- rows_cum_ge[i, ]
-    latex <- c(latex, sprintf("  P(Y $\\ge$ %d) & %s & %s & %s & %s & %s \\\\",
-                              row$index, row$empirical, row$oprobit, row$ologit, 
-                              row$`structured flow`, row$`model_free flow`))
+  latex <- c(latex, "\\midrule",
+             sprintf("\\multicolumn{%d}{l}{\\textit{Cumulative Generalization Effects (CGE)}} \\\\", ncol))
+  for (i in seq_len(nrow(rows_cum_ge))) {
+    latex <- c(latex, sprintf("  P(Y $\\ge$ %d) & %s \\\\", rows_cum_ge$index[i], cells(rows_cum_ge[i, ])))
   }
-  
-  latex <- c(latex, "\\bottomrule", "\\end{tabular}", "\\end{table}")
-  
+  latex <- c(latex, "\\bottomrule", "\\end{tabular}}", "\\end{table}")
   writeLines(latex, here("tables", output_filename))
 }
 
@@ -104,11 +96,14 @@ export_empirical_figure <- function(data_path, output_filename, index_label = NA
       mutate(index_label = factor(index_label[index], levels = index_label))
   }
   
+  # percentile bootstrap CIs when available (lo/hi), else normal intervals from the bootstrap SE
+  has_pct <- all(c("lo", "hi") %in% names(df_plot))
   df_plot <- df_plot %>%
+    filter(model %in% names(okabe_ito)) %>%
     mutate(
-      ymin = estimate - 1.96 * se,
-      ymax = estimate + 1.96 * se,
-      model = factor(model, levels = names(okabe_ito))
+      ymin = if (has_pct) lo else estimate - 1.96 * se,
+      ymax = if (has_pct) hi else estimate + 1.96 * se,
+      model = factor(model, levels = intersect(names(okabe_ito), unique(model)))
     )
   
   p <- ggplot(df_plot, aes(x = model, y = estimate, color = model)) +
@@ -144,7 +139,14 @@ export_latex_table(here("replication_results", "tomz_results.csv"), "table_tomz_
 tomz_index = c("Strongly Disagree", "Disagree", "Neigher", "Agree", "Strongly Agree")
 export_empirical_figure(here("replication_results", "tomz_results.csv"), "fig_tomz_empirical.pdf", tomz_index)
 
-print("\nProcessing Mattingly (2023a) outputs...")
+print("Processing Muzzling (Conroy-Krutz 2025) outputs...")
+if (file.exists(here("replication_results", "muzzling_results.csv"))) {
+  export_latex_table(here("replication_results", "muzzling_results.csv"), "table_muzzling_empirical.tex", J = 5,
+                     "Support for Punishing the Outlet, Hate Speech vs. Not Paying Taxes (Conroy-Krutz 2025)",
+                     empirical_label = "AMCE (LPM)")
+}
+
+print("\nProcessing Mattingly (2023a) outputs (not re-run; kept as is)...")
 export_latex_table(here("replication_results", "mattingly_results.csv"), "table_mattingly_empirical.tex", J = 6, "Support for Political Model (Mattingly 2023a)")
 mattingly_index = c("Strongly Prefer US", "Prefer US", "Somewhat Prefer US", "Somewhat Prefer China", "Prefer China", "Strongly Prefer China")
 export_empirical_figure(here("replication_results", "mattingly_results.csv"), "fig_mattingly_empirical.pdf", mattingly_index)

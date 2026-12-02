@@ -1,25 +1,22 @@
-# Use an official PyTorch runtime with CUDA 12.1 support
-FROM pytorch/pytorch:2.3.0-cuda12.1-cudnn8-runtime
+FROM python:3.12-slim
 
-# Install minimal system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    git \
-    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 \
+ && pip install --no-cache-dir \
+      numpy==2.3.4 \
+      pandas==2.3.3 \
+      scipy==1.16.3 \
+      statsmodels==0.14.5 \
+      matplotlib==3.10.7 \
+      nflows==0.14
 
-# Install required Python packages
-RUN pip install --no-cache-dir \
-    pandas \
-    scipy \
-    statsmodels \
-    matplotlib \
-    nflows
+ENV PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MPLBACKEND=Agg \
+    MPLCONFIGDIR=/tmp/matplotlib
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
-ENV OMP_NUM_THREADS=1
-ENV MKL_NUM_THREADS=1
-ENV OPENBLAS_NUM_THREADS=1
+COPY python_scripts/*.py /app/python_scripts/
+WORKDIR /app/python_scripts
 
-# Set the default command
-CMD ["python", "run_mc.py"]
+CMD ["python", "run_mc.py", "--help"]

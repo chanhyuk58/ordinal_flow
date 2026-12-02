@@ -23,7 +23,9 @@ okabe_ito <- c(
   "ordered_probit"   = "#E69F00",  # Orange
   "ordered_logit"    = "#56B4E9",  # Sky Blue
   "structured_flow"  = "#009E73",  # Bluish Green
-  "model_free_flow"  = "#CC79A7"   # Reddish Purple
+  "structured_flow_dz" = "#F0E442",  # Yellow
+  "model_free_flow"  = "#CC79A7",  # Reddish Purple
+  "shrink_cv_d"      = "#D55E00"   # Vermillion
 )
 
 # Labels for plotting
@@ -32,8 +34,11 @@ model_labels <- c(
   "ordered_probit"   = "Ordered Probit",
   "ordered_logit"    = "Ordered Logit",
   "structured_flow"  = "Structured Flow",
-  "model_free_flow"  = "Model-Free Flow"
+  "structured_flow_dz" = "Structured Flow (treatment in thresholds)",
+  "model_free_flow"  = "Model-Free Flow",
+  "shrink_cv_d"      = "Shrinkage Flow (CV)"
 )
+flow_models <- c("structured_flow", "structured_flow_dz", "model_free_flow", "shrink_cv_d")
 
 # ---------------------------------------------------------------------
 # Part 1: Main Text Figures (Separate plots per setting, N=1000)
@@ -44,7 +49,7 @@ plot_setting_effects <- function(setting_name, output_filename) {
     filter(
       setting == setting_name,
       n == 1000,
-      metric %in% c("category_effect", "cum_ge_effect")
+      metric %in% c("category_effect", "cumulative_ge_effect")  # was "cum_ge_effect": cumulative panels were dropped
     ) %>%
     mutate(
       ymin = estimate_mean - 1.96 * (estimate_sd / sqrt(n_rep)),
@@ -52,7 +57,7 @@ plot_setting_effects <- function(setting_name, output_filename) {
       model = factor(model, levels = names(okabe_ito)),
       facet_label = factor(
         ifelse(metric == "category_effect", paste("Category", index), paste("P(Y >=", index, ")")),
-        levels = c(paste("Category", 1:5), paste("P(Y >=", 2:5))
+        levels = c(paste("Category", 1:5), paste("P(Y >=", 2:5, ")"))
       )
     )
   
@@ -144,6 +149,30 @@ plot_setting_effects("skewed_lognormal", "fig_app_skewed_lognormal_N1000.pdf")
 plot_setting_effects("nonlinear_moderates", "fig_app_nonlinear_moderates_N1000.pdf")
 plot_setting_effects("high_dimensional", "fig_app_high_dimensional_N1000.pdf")
 
+# Treatment-dependent thresholds (thr_delta in generate_pop.py)
+plot_setting_effects("threshold_polarize", "fig_threshold_polarize_N1000.pdf")
+plot_setting_effects("threshold_top", "fig_threshold_top_N1000.pdf")
+plot_setting_effects("threshold_shift_concentrate", "fig_threshold_shift_concentrate_N1000.pdf")
+
+thr_settings <- c(threshold_polarize = "Polarizing Thresholds", threshold_top = "Top-Threshold Shift",
+                  threshold_shift_concentrate = "Shift + Concentration")
+p_conv_thr <- df %>%
+  filter(setting %in% names(thr_settings), metric == "wasserstein_unit") %>%
+  mutate(model = factor(model, levels = names(okabe_ito)),
+         setting_label = factor(thr_settings[setting], levels = thr_settings)) %>%
+  ggplot(aes(x = factor(n), y = rmse, group = model, color = model)) +
+  geom_line(linewidth = 1.0) +
+  geom_point(size = 2.5) +
+  facet_wrap(~ setting_label, scales = "free_y") +
+  scale_color_manual(values = okabe_ito, labels = model_labels) +
+  labs(x = "Sample Size (N)", y = "Wasserstein Distance RMSE") +
+  theme_classic(base_size = 12) +
+  theme(strip.background = element_rect(fill = "#F5F5F2", color = NA), strip.text = element_text(face = "bold"),
+        legend.position = "bottom", legend.title = element_blank(),
+        panel.grid.major.y = element_line(color = "#EAEAEA", linewidth = 0.3))
+ggsave(here("figures", "fig_wasserstein_convergence_thresholds.pdf"), plot = p_conv_thr, width = 10, height = 4,
+       device = "pdf")
+
 # ---------------------------------------------------------------------
 # Part 4: Main Text LaTeX Table (Polished booktabs)
 # ---------------------------------------------------------------------
@@ -188,7 +217,7 @@ for (i in 1:nrow(table_df)) {
   model_print <- model_labels[row$model]
   
   # Highlight flow wins in bold font
-  if (row$model %in% c("structured_flow", "model_free_flow") && row$setting != "normal_linear") {
+  if (row$model %in% flow_models && row$setting != "normal_linear") {
     model_print <- paste0("\\textbf{", model_print, "}")
     bias_print <- paste0("\\textbf{", sprintf("%.5f", row$bias), "}")
     rmse_print <- paste0("\\textbf{", sprintf("%.4f", row$rmse), "}")

@@ -26,6 +26,9 @@ class DGPConfig:
     error_type: str
     h_type: str
     favorable_to_nf: bool
+    # Treatment-dependent thresholds: the treated potential outcome is categorized with
+    # thresholds + thr_delta (empty = same thresholds in both arms, i.e. single index in d).
+    thr_delta: Tuple[float, ...] = ()
 
 SETTINGS: Dict[str, DGPConfig] = {
     "normal_linear": DGPConfig(
@@ -69,6 +72,31 @@ SETTINGS: Dict[str, DGPConfig] = {
         description="Rich covariate setting with sparse nonlinear index and heterogeneous treatment response.",
         p=20, J=5, thresholds=(-1.60, -1.00, 0.10, 1.80), tau=0.0,   # Asymmetric gaps
         error_type="mixture", h_type="high_dimensional", favorable_to_nf=True,
+    ),
+    "threshold_polarize": DGPConfig(
+        setting="threshold_polarize",
+        description="Treatment moves the thresholds, not the index: the threshold gaps shrink toward the "
+                    "centre (more mass in both end categories, less in the middle), no location shift; "
+                    "logistic error, so the ordered logit is correct in the control arm (Muzzling-type).",
+        p=5, J=5, thresholds=tuple(DEFAULT_THRESHOLDS), tau=0.0,
+        error_type="logistic", h_type="linear", favorable_to_nf=True,
+        thr_delta=(0.60, 0.20, -0.20, -0.60),
+    ),
+    "threshold_top": DGPConfig(
+        setting="threshold_top",
+        description="Small location shift plus a treatment that lowers only the top threshold: the effect "
+                    "is concentrated in the highest category.",
+        p=5, J=5, thresholds=tuple(DEFAULT_THRESHOLDS), tau=0.15,
+        error_type="logistic", h_type="linear", favorable_to_nf=True,
+        thr_delta=(0.0, 0.0, 0.0, -0.80),
+    ),
+    "threshold_shift_concentrate": DGPConfig(
+        setting="threshold_shift_concentrate",
+        description="Location shift plus treatment-widened threshold gaps (gaps x 1.3 around the centre): "
+                    "the treatment moves opinion and concentrates it in the middle categories.",
+        p=5, J=5, thresholds=tuple(DEFAULT_THRESHOLDS), tau=0.55,
+        error_type="logistic", h_type="linear", favorable_to_nf=True,
+        thr_delta=(-0.42, -0.135, 0.135, 0.42),
     ),
 }
 
@@ -207,7 +235,10 @@ def generate_population(cfg: DGPConfig, N: int, seed: int) -> Tuple[pd.DataFrame
     eps0, eps1, eps_base = draw_potential_errors(cfg, X, rng)
 
     y_star0, y_star1 = eta0 + eps0, eta1 + eps1
-    y0, y1 = categorize(y_star0, thresholds), categorize(y_star1, thresholds)
+    thresholds1 = thresholds + np.asarray(cfg.thr_delta, dtype=float) if cfg.thr_delta else thresholds
+    if np.any(np.diff(thresholds1) <= 0):
+        raise ValueError(f"thr_delta makes the treated thresholds non-increasing: {thresholds1}")
+    y0, y1 = categorize(y_star0, thresholds), categorize(y_star1, thresholds1)
 
     y_star = np.where(D == 1, y_star1, y_star0)
     y = np.where(D == 1, y1, y0)
@@ -244,6 +275,7 @@ def generate_population(cfg: DGPConfig, N: int, seed: int) -> Tuple[pd.DataFrame
     meta = {
         "setting": cfg.setting, "description": cfg.description, "N": int(N), "seed": int(seed),
         "p": int(cfg.p), "J": int(cfg.J), "thresholds": list(cfg.thresholds), "tau": float(cfg.tau),
+        "thr_delta": list(cfg.thr_delta),
         "error_type": cfg.error_type, "h_type": cfg.h_type, "favorable_to_nf": bool(cfg.favorable_to_nf),
         "truth": compute_truth(y0, y1, cfg.J),
         "latent": {"tau": float(cfg.tau), "thresholds": list(cfg.thresholds), "error_type": cfg.error_type, "h_type": cfg.h_type, "p": int(cfg.p), "J": int(cfg.J)},
@@ -286,7 +318,8 @@ def parse_sample_sizes(s: str) -> list[int]:
 
 def run_one_setting(args: argparse.Namespace, cfg: DGPConfig) -> None:
     os.makedirs(args.out_dir, exist_ok=True)
-    os.makedirs(args.fig_dir, exist_ok=True)
+    if not args.no_plots:
+        os.makedirs(args.fig_dir, exist_ok=True)
 
     print(f"Generating setting={cfg.setting}, N={args.N}, seed={args.seed}")
     df, meta = generate_population(cfg, args.N, args.seed)

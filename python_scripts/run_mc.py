@@ -23,8 +23,14 @@ from ordinal_flow_core import (
     device,
     StructuredOrdinalFlow,
     ModelFreeOrdinalFlow,
+    ShrinkOrdinalFlow,
+    cv_select,
     fit_ordered_sm_baseline,
 )
+import zlib
+
+SHRINK_LAMS = [0.01, 0.1, 1.0, float("inf")]  # 5-fold CV grid for the shrinkage flow
+MF_HIDDEN = 8  # model-free flow context network width (capacity cut, 2026-11-30)
 
 torch.set_default_dtype(torch.float64)
 
@@ -48,7 +54,18 @@ DEFAULT_SETTINGS = [
     "heteroskedastic",
     "nonlinear_moderates",
     "high_dimensional",
+    # treatment-dependent thresholds (thr_delta in generate_pop.py)
+    "threshold_polarize",
+    "threshold_top",
+    "threshold_shift_concentrate",
 ]
+ALL_MODELS = ("empirical,ordered_probit,ordered_logit,structured_flow,structured_flow_dz,"
+              "model_free_flow,shrink_cv_d")
+
+
+def rep_seed(setting: str, n: int, rep: int) -> int:
+    """Deterministic per-replication seed, so any (setting, n, rep) task can be re-run alone."""
+    return zlib.crc32(f"{setting}|{n}|{rep}".encode()) % (2 ** 31)
 
 # ---------------------------------------------------------------------
 # Helpers
@@ -185,7 +202,8 @@ def evaluate_structured_flow(*, y: np.ndarray, X: np.ndarray, treatment_idx: int
     }
 
 def evaluate_model_free_flow(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J: int, flow_bins: int, flow_bounds: float, epochs: int, lr: float, use_lbfgs: bool, verbose: bool) -> Dict[str, object]:
-    model = ModelFreeOrdinalFlow(J=J, flow_bins=flow_bins, bounds=flow_bounds)
+    # bins = J (identified content; --flow-bins applies to the structured flows only), small context network
+    model = ModelFreeOrdinalFlow(J=J, flow_bins=J, bounds=flow_bounds, hidden_features=MF_HIDDEN)
     model.fit(X, y, epochs=epochs, lr=lr, use_lbfgs=use_lbfgs, verbose=verbose)
     
     effects = model.compute_effects(X, treatment_idx=treatment_idx)
@@ -195,6 +213,37 @@ def evaluate_model_free_flow(*, y: np.ndarray, X: np.ndarray, treatment_idx: int
         "cum_ge_effect": safe_array(effects["cum_ge_effect"], J - 1),
         "wasserstein_unit": float(effects["wasserstein_unit"]),
         "beta": None,
+    }
+
+def evaluate_structured_flow_dz(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J: int, flow_bins: int, flow_bounds: float, epochs: int, lr: float, use_lbfgs: bool, verbose: bool) -> Dict[str, object]:
+    """Structured flow whose thresholds depend on the treatment (Z = d): relaxes the single index in d."""
+    Z = X[:, [treatment_idx]]
+    model = StructuredOrdinalFlow(J=J, q=1, flow_bins=flow_bins, bounds=flow_bounds)
+    model.fit(X, y, Z=Z, epochs=epochs, lr=lr, use_lbfgs=use_lbfgs, verbose=verbose)
+    effects = model.compute_effects(X, treatment_idx=treatment_idx, Z=Z, z_treatment_idx=0)
+    return {
+        "category_effect": safe_array(effects["category_effect"], J),
+        "cum_ge_effect": safe_array(effects["cum_ge_effect"], J - 1),
+        "wasserstein_unit": float(effects["wasserstein_unit"]),
+        "beta": None,
+    }
+
+def evaluate_shrink_cv_d(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J: int, seed: int, verbose: bool) -> Dict[str, object]:
+    """Ordered logit + penalized neural covariate deviation of the cutpoints, with unpenalized
+    treatment-specific gaps (free_idx); lambda by 5-fold CV (folds stratified by arm x outcome)."""
+    fk = dict(epochs=300)
+    cv = cv_select(lambda v: ShrinkOrdinalFlow(J, lam=v, free_idx=treatment_idx), X, y, SHRINK_LAMS, K=5,
+                   seed=seed, strata=X[:, treatment_idx] * 100 + y, fit_kwargs=fk)
+    lam = float(cv["best"])
+    torch.manual_seed(seed)
+    model = ShrinkOrdinalFlow(J, lam=lam, free_idx=treatment_idx).fit(X, y, **fk)
+    effects = model.compute_effects(X, treatment_idx=treatment_idx)
+    return {
+        "category_effect": safe_array(effects["category_effect"], J),
+        "cum_ge_effect": safe_array(effects["cum_ge_effect"], J - 1),
+        "wasserstein_unit": float(effects["wasserstein_unit"]),
+        "beta": None,
+        "cv_lambda": lam,
     }
 
 # ---------------------------------------------------------------------
@@ -234,6 +283,14 @@ def run_mc_for_n(
             add_vector_records(records, setting, n, r, model_name, "cumulative_ge_effect", out["cum_ge_effect"], true_cum, start_idx=2)
             add_scalar_record(records, setting, n, r, model_name, "wasserstein_unit", out["wasserstein_unit"], true_wass)
             add_beta_records(records, setting, n, r, model_name, out.get("beta"))
+            if out.get("cv_lambda") is not None:
+                add_scalar_record(records, setting, n, r, model_name, "cv_lambda", out["cv_lambda"], np.nan)
+
+        seed = rep_seed(setting, n, r)
+
+        def reseed():
+            torch.manual_seed(seed)
+            np.random.seed(seed)
 
         if "empirical" in models_to_run:
             try: store("empirical", evaluate_empirical(y_np, d_np, J))
@@ -248,16 +305,31 @@ def run_mc_for_n(
             except Exception as err: failures.append(model_failure_row(setting, n, r, "ordered_logit", err))
 
         if "structured_flow" in models_to_run:
+            reseed()
             try: store("structured_flow", evaluate_structured_flow(
                 y=y_np, X=X_np, treatment_idx=treatment_idx, J=J, flow_bins=flow_bins, flow_bounds=flow_bounds,
                 epochs=epochs, lr=lr, use_lbfgs=use_lbfgs, verbose=verbose))
             except Exception as err: failures.append(model_failure_row(setting, n, r, "structured_flow", err))
 
+        if "structured_flow_dz" in models_to_run:
+            reseed()
+            try: store("structured_flow_dz", evaluate_structured_flow_dz(
+                y=y_np, X=X_np, treatment_idx=treatment_idx, J=J, flow_bins=flow_bins, flow_bounds=flow_bounds,
+                epochs=epochs, lr=lr, use_lbfgs=use_lbfgs, verbose=verbose))
+            except Exception as err: failures.append(model_failure_row(setting, n, r, "structured_flow_dz", err))
+
         if "model_free_flow" in models_to_run:
+            reseed()
             try: store("model_free_flow", evaluate_model_free_flow(
                 y=y_np, X=X_np, treatment_idx=treatment_idx, J=J, flow_bins=flow_bins, flow_bounds=flow_bounds,
                 epochs=epochs, lr=lr, use_lbfgs=use_lbfgs, verbose=verbose))
             except Exception as err: failures.append(model_failure_row(setting, n, r, "model_free_flow", err))
+
+        if "shrink_cv_d" in models_to_run:
+            reseed()
+            try: store("shrink_cv_d", evaluate_shrink_cv_d(y=y_np, X=X_np, treatment_idx=treatment_idx, J=J,
+                                                           seed=seed, verbose=verbose))
+            except Exception as err: failures.append(model_failure_row(setting, n, r, "shrink_cv_d", err))
 
         print(f"  setting={setting}, n={n}: replication {r} completed")
 
@@ -341,7 +413,7 @@ def main() -> None:
 
     parser.add_argument("--rep-start", type=int, default=0)
     parser.add_argument("--rep-end", type=int, default=None)
-    parser.add_argument("--models", default="empirical,ordered_probit,ordered_logit,structured_flow,model_free_flow")
+    parser.add_argument("--models", default=ALL_MODELS)
     parser.add_argument("--torch-threads", type=int, default=1)
     parser.add_argument("--output-suffix", default="")
 
