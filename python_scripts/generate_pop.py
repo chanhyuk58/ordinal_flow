@@ -98,6 +98,14 @@ SETTINGS: Dict[str, DGPConfig] = {
         error_type="logistic", h_type="linear", favorable_to_nf=True,
         thr_delta=(-0.42, -0.135, 0.135, 0.42),
     ),
+    "prognostic_normal": DGPConfig(
+        setting="prognostic_normal",
+        description="Efficiency case (2026-12-27): strongly prognostic covariates (index coefficients x 2.5, "
+                    "latent R2 ~ .75), small location shift, normal error (ordered logit mildly misspecified); "
+                    "NCZKCH-type setting where covariate adjustment should tighten the CIs.",
+        p=5, J=5, thresholds=tuple(DEFAULT_THRESHOLDS), tau=0.25,
+        error_type="normal", h_type="linear_strong", favorable_to_nf=False,
+    ),
 }
 
 def make_covariates(n: int, p: int, rng: np.random.Generator) -> np.ndarray:
@@ -121,6 +129,9 @@ def systematic_component(X: np.ndarray, d: int, cfg: DGPConfig) -> np.ndarray:
 
     if cfg.h_type == "linear":
         return base_linear_index(Xd) + cfg.tau * float(d)
+
+    if cfg.h_type == "linear_strong":
+        return 2.5 * base_linear_index(Xd) + cfg.tau * float(d)
 
     if cfg.h_type == "nonlinear_moderates":
         eta0 = 1.2*np.sin(2*np.pi*Xd[:,1]) + 0.8*Xd[:,2]**2 - 0.8*Xd[:,3]*Xd[:,4]

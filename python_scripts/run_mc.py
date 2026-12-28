@@ -26,7 +26,10 @@ from ordinal_flow_core import (
     ShrinkOrdinalFlow,
     cv_select,
     fit_ordered_sm_baseline,
+    SingleIndexFlow,
+    select_K,
 )
+import statsmodels.api as sm
 import zlib
 
 SHRINK_LAMS = [0.01, 0.1, 1.0, float("inf")]  # 5-fold CV grid for the shrinkage flow
@@ -58,9 +61,12 @@ DEFAULT_SETTINGS = [
     "threshold_polarize",
     "threshold_top",
     "threshold_shift_concentrate",
+    "prognostic_normal",
 ]
 ALL_MODELS = ("empirical,ordered_probit,ordered_logit,structured_flow,structured_flow_dz,"
-              "model_free_flow,shrink_cv_d")
+              "model_free_flow,shrink_cv_d,ancova,threshold_flow,threshold_flow_K1")
+# Paper estimators (rewrite 2026-12-27): the threshold flow replaces the structured / model-free flows.
+PAPER_MODELS = "empirical,ancova,ordered_probit,ordered_logit,threshold_flow,threshold_flow_K1"
 
 
 def rep_seed(setting: str, n: int, rep: int) -> int:
@@ -246,6 +252,31 @@ def evaluate_shrink_cv_d(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J:
         "cv_lambda": lam,
     }
 
+def evaluate_ancova(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J: int) -> Dict[str, object]:
+    """OLS of 1{Y=k} and 1{Y>=k} on [1, d, centered X]: coefficient on d (Lin-type regression adjustment)."""
+    d = X[:, treatment_idx]
+    Xc = np.delete(X, treatment_idx, axis=1)
+    W = np.column_stack([np.ones(len(y)), d, Xc - Xc.mean(0)])
+    coef = lambda v: float(np.linalg.lstsq(W, v.astype(float), rcond=None)[0][1])
+    cat = np.array([coef(y == k) for k in range(1, J + 1)])
+    cge = np.array([coef(y >= k) for k in range(2, J + 1)])
+    return {"category_effect": cat, "cum_ge_effect": cge, "wasserstein_unit": float(np.sum(np.abs(cge))), "beta": None}
+
+def evaluate_threshold_flow(*, y: np.ndarray, X: np.ndarray, treatment_idx: int, J: int, K: Optional[int] = None) -> Dict[str, object]:
+    """Threshold flow (SingleIndexFlow): linear index, treatment-dependent threshold gaps (thr_idx = [d]),
+    global monotone RQS link; K by BIC over {1, 2, 3} unless K is given. Same estimator as the applications."""
+    if K is None:
+        K, _ = select_K(X, y, J, grid=(1, 2, 3), thr_idx=[treatment_idx])
+    model = SingleIndexFlow(J, K=K, thr_idx=[treatment_idx]).fit(X, y)
+    effects = model.compute_effects(X, treatment_idx=treatment_idx)
+    return {
+        "category_effect": safe_array(effects["category_effect"], J),
+        "cum_ge_effect": safe_array(effects["cum_ge_effect"], J - 1),
+        "wasserstein_unit": float(effects["wasserstein_unit"]),
+        "beta": None,
+        "K": K,
+    }
+
 # ---------------------------------------------------------------------
 # Monte Carlo loop
 # ---------------------------------------------------------------------
@@ -283,6 +314,8 @@ def run_mc_for_n(
             add_vector_records(records, setting, n, r, model_name, "cumulative_ge_effect", out["cum_ge_effect"], true_cum, start_idx=2)
             add_scalar_record(records, setting, n, r, model_name, "wasserstein_unit", out["wasserstein_unit"], true_wass)
             add_beta_records(records, setting, n, r, model_name, out.get("beta"))
+            if out.get("K") is not None:
+                add_scalar_record(records, setting, n, r, model_name, "K", out["K"], np.nan)
             if out.get("cv_lambda") is not None:
                 add_scalar_record(records, setting, n, r, model_name, "cv_lambda", out["cv_lambda"], np.nan)
 
@@ -330,6 +363,20 @@ def run_mc_for_n(
             try: store("shrink_cv_d", evaluate_shrink_cv_d(y=y_np, X=X_np, treatment_idx=treatment_idx, J=J,
                                                            seed=seed, verbose=verbose))
             except Exception as err: failures.append(model_failure_row(setting, n, r, "shrink_cv_d", err))
+
+        if "ancova" in models_to_run:
+            try: store("ancova", evaluate_ancova(y=y_np, X=X_np, treatment_idx=treatment_idx, J=J))
+            except Exception as err: failures.append(model_failure_row(setting, n, r, "ancova", err))
+
+        if "threshold_flow" in models_to_run:
+            reseed()
+            try: store("threshold_flow", evaluate_threshold_flow(y=y_np, X=X_np, treatment_idx=treatment_idx, J=J))
+            except Exception as err: failures.append(model_failure_row(setting, n, r, "threshold_flow", err))
+
+        if "threshold_flow_K1" in models_to_run:
+            reseed()
+            try: store("threshold_flow_K1", evaluate_threshold_flow(y=y_np, X=X_np, treatment_idx=treatment_idx, J=J, K=1))
+            except Exception as err: failures.append(model_failure_row(setting, n, r, "threshold_flow_K1", err))
 
         print(f"  setting={setting}, n={n}: replication {r} completed")
 

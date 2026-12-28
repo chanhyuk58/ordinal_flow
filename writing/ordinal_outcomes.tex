@@ -6,6 +6,12 @@
 \usepackage{tikz}
 \usepackage{xr}
 \externaldocument{ordinal_outcomes_appendix}
+% REWRITE 2026-12-27 (writing/rewrite_plan.md). New citation keys to add to the library:
+%   Peterson1990a (Peterson & Harrell, partial proportional odds), Williams2006a (gologit2),
+%   White1982a, Newey1994a (Handbook ch. 36), Arcones1992a, Hansen2019a (clustered M-estimation),
+%   Sin1996a (BIC under misspecification), Tsiatis2008a, Shen1997a, Chen2007a (sieve handbook ch.),
+%   Conroy-Krutz2025a (Muzzling the Media, JOP 87(3)), Carey2025a (Narrow Reach, PB 47(2)).
+% Placeholders marked [PENDING] wait for the Monte Carlo rerun and the NCZKCH authors'-specification run.
 
 
 % ----------------------------- Title & Author ------------------------------ %
@@ -19,8 +25,8 @@
 
 \begin{abstract}
   \noindent
-  Ordinal outcomes, such as Likert-type survey responses, are ubiquitous in political science, yet they pose distinctive challenges for causal inference. On one hand, these outcomes are routinely analyzed by assigning numerical scores and applying linear models, despite longstanding concerns that ordinal responses do not identify treatment effects on an underlying cardinal scale without additional assumptions. On the other hand, standard ordered response models can identify the treatment effect up to scale on an underlying cardinal scale but pose strong parametric estimation assumptions. This paper develops a flexible likelihood-based framework for estimating distributional causal effects, avoiding both limitations on identification and estimation. The proposed estimator flexibly learns the conditional distribution underlying observed ordinal responses utilizing normalizing flows and estimate causal quantities on the underlying cardinal scale. 
-  Monte Carlo simulations show that the proposed estimator maintains low bias across a broad range of latent distributions and nonlinear response mechanisms under which conventional ordered response models perform poorly. Replications of two published survey experiments demonstrate that flexible distributional estimation can materially alter substantive conclusions about experimental treatment effects.
+  Ordinal outcomes, such as Likert-type survey responses, are ubiquitous in political science, yet they pose distinctive challenges for causal inference. On one hand, these outcomes are routinely analyzed by assigning numerical scores and applying linear models, despite longstanding concerns that ordinal responses do not identify treatment effects on an underlying cardinal scale without additional assumptions. On the other hand, standard ordered response models can identify the treatment effect up to scale on an underlying cardinal scale but pose strong parametric estimation assumptions. This paper develops a flexible likelihood-based estimator of distributional causal effects that avoids both limitations. The estimator keeps the threshold-crossing structure of ordered response models but learns the latent error distribution with a monotone normalizing flow and lets the treatment shift the response thresholds, so it nests ordered logit while leaving the treatment's effect on the response distribution unrestricted. Covariates enter through a single index, which yields precision gains over the difference in category proportions. I establish asymptotic normality of the estimated category and cumulative effects, including under misspecification, and validity of the nonparametric bootstrap. % [PENDING] one sentence on the Monte Carlo results
+  Two replications illustrate the two uses of the estimator: in a pre-registered conjoint experiment, ordered logit reports no effect of hate speech on support for media restrictions, while the flow shows that the treatment polarizes responses; in a fact-checking experiment, the flow agrees with the nonparametric estimates but yields tighter confidence intervals.
 \end{abstract}
 
 \newpage
@@ -39,11 +45,11 @@ To complement the both methodological streams, this paper first revisits ordinal
 
 First, the classical ordinal response literature suggests that the treatment effect on latent scale only identified up to location and scale transformation, and thus, motivates a focus on distributional causal quantities, such as category-specific and cumulative treatment effects, which are defined directly on the observed ordinal responses and do not rely on assumptions.
 
-Then, the proposed estimator employs conditional normalizing flows to model the conditional response distribution without imposing a fixed parametric latent error distribution. Unlike existing semiparametric estimators, the framework remains computationally feasible with high-dimensional covariates while preserving exact likelihood-based inference. A single estimation procedure spans classical latent-index models, generalized latent-index specifications, and fully nonparametric conditional response distributions, allowing researchers to balance structural assumptions and modeling flexibility while targeting the same probability-based causal quantities.
+Then, the proposed estimator, which I call the \textit{threshold flow}, relaxes the two restrictions of ordered logit that matter for these quantities. First, a monotone normalizing flow replaces the fixed logistic or normal error distribution. Second, the treatment is allowed to shift the response thresholds, so that the distribution of responses in each treatment arm is unrestricted while covariates are pooled through a single latent index. The model nests ordered logit, which makes the conventional model a testable special case rather than a maintained assumption, and it preserves exact likelihood-based inference. I show that the estimated category and cumulative effects are asymptotically normal under standard regularity conditions, whether or not the model is correctly specified, that the nonparametric bootstrap is valid, and that under correct specification the estimator is at least as efficient as the difference in proportions.
 
 This perspective complements recent recommendations in political methodology to summarize ordinal treatment effects using predicted probabilities rather than latent coefficients \citep{Hanmer2013a}. Rather than revisiting how ordered response models should be interpreted, this paper asks how these probability-based causal quantities should be estimated when the assumptions underlying conventional ordered response models are difficult to justify. The methodological focus therefore shifts from interpreting latent coefficients to flexibly estimating the conditional ordinal response distribution. Existing semiparametric estimators relax some of these assumptions but remain difficult to apply with rich covariate structures or nonlinear response mechanisms that are common in modern survey research.
 
-I evaluate the proposed framework through Monte Carlo simulations designed to reflect empirically realistic survey settings, including polarized latent attitudes, nonlinear treatment-response relationships, and non-Gaussian latent error distributions. Across these settings, the proposed estimator maintains low bias while conventional ordered response models exhibit substantial distortions in estimated probability effects. I then revisit the survey experiments of \citet{Tomz2020a} and \citet{Mattingly2025a}, showing that flexible estimation of the ordinal response distribution can materially alter substantive conclusions regarding the magnitude and distribution of treatment effects.
+I evaluate the proposed framework through Monte Carlo simulations designed to reflect empirically realistic survey settings, including polarized latent attitudes, nonlinear treatment-response relationships, and non-Gaussian latent error distributions. Across these settings, the proposed estimator maintains low bias while conventional ordered response models exhibit substantial distortions in estimated probability effects. I then revisit two published survey experiments that illustrate the two reasons to use the estimator. In the pre-registered conjoint experiment of \citet{Conroy-Krutz2025a}, ordered logit finds no effect of hate speech on support for media restrictions, and the paper concludes that respondents treat hate speech and tax evasion as equally deserving of punishment. The threshold flow, in agreement with the nonparametric estimates, shows instead that hate speech polarizes responses: it empties the intermediate ``fine'' category and moves respondents both toward milder and toward harsher punishments, a pattern that ordered logit cannot represent. In the fact-checking experiment of \citet{Carey2025a}, the threshold flow agrees with the nonparametric estimates but yields tighter confidence intervals.
 
 The remainder of the paper proceeds as follows. Section~\ref{sec:causalordinal} formalizes causal inference with ordinal outcomes and motivates distributional causal estimands. Section~\ref{sec:estimation} reviews existing estimation approaches and introduces the proposed likelihood-based framework. Section~\ref{sec:simulation} evaluates finite-sample performance through Monte Carlo simulations. Section~\ref{sec:application} presents the empirical applications. Section~\ref{sec:conclusion} concludes.
 
@@ -106,7 +112,7 @@ where
 \[
 -\infty=\alpha_{-1}<\alpha_0<\cdots<\alpha_J=\infty
 \]
-are unknown thresholds partitioning the latent scale. Figure~\ref{fig:latent} illustrates this measurement process. Throughout the paper, I assume respondents share a common reporting function (see Appendix~\ref{app:heterogeneous} for extensions allowing heterogeneous reporting thresholds across respondents).
+are unknown thresholds partitioning the latent scale. Figure~\ref{fig:latent} illustrates this measurement process. The classical model assumes that the thresholds are common to all respondents and to all treatment conditions. I treat the second part of this assumption as a testable restriction rather than a maintained one: the estimator in Section~\ref{sec:estimation} allows the treatment to shift the thresholds and nests the common-threshold model as a special case (Appendix~\ref{app:heterogeneous} discusses heterogeneous reporting thresholds across respondents).
 
 The threshold-crossing representation serves as a measurement model that formalizes how ordinal responses preserve the ordering of underlying attitudes while discarding information about cardinal distances between adjacent categories. To describe causal effects, let $Y_i^\ast(d)$ denote the latent potential outcome under treatment level $d \in \{0,1\}$, and let $Y_i(d) = g\left(Y_i^\ast(d)\right)$ denote the corresponding observed ordinal potential outcome. Throughout, I adopt standard causal assumptions: SUTVA, conditional ignorability, and positivity \citep{Rubin1974a}.
 
@@ -118,7 +124,7 @@ However, because $Y_i^\ast$ is observed only through discrete categories, analyz
   \begin{aligned}
      P(Y_i(1)=1) - P(Y_i(0)=1) &= -0.15 \\
      P(Y_i(1)=2) - P(Y_i(0)=2) &= 0.25 \\
-     P(Y_i(1)=3) - P(Y_i(0)=3)) &= -0.10 \\
+     P(Y_i(1)=3) - P(Y_i(0)=3) &= -0.10 \\
   \end{aligned}
 \]
 
@@ -154,8 +160,8 @@ where $h(X_i)$ denotes the systematic component of the latent outcome, $\tau$ is
 
 \[
 \begin{aligned}
-  P(Y_i=j\mid X_i,D_i) &= F\left( \alpha_j-h(X_i,\beta)-D_i^\top\tau \right) \\
-   &= F\left( \alpha_{j-1}-h(X_i,\beta)-D_i^\top\tau \right). \\
+  P(Y_i=j\mid X_i,D_i) &= F\left( \alpha_j-h(X_i)-D_i^\top\tau \right)
+   - F\left( \alpha_{j-1}-h(X_i)-D_i^\top\tau \right). \\
 \end{aligned}
 \]
 
@@ -231,7 +237,7 @@ which measures how treatment changes the probability that a respondent selects c
 In many political science applications, however, interest centers on whether respondents exceed a substantively meaningful threshold rather than on a single response category. This motivates cumulative treatment effects,
 
 \[
-\Delta_{\ge j} = P\left( Y_i(1)\ge j \right) = P\left( Y_i(0)\ge j \right),
+\Delta_{\ge j} = P\left( Y_i(1)\ge j \right) - P\left( Y_i(0)\ge j \right),
 \]
 
 which quantify changes in the probability of responding at or above category $j$. For example, a researcher may wish to estimate whether an informational treatment increases the probability that respondents express at least moderate support for a policy. Unlike dichotomizing the outcome before estimation, cumulative treatment effects can be calculated for every threshold after estimating the ordinal response distribution, allowing the full information contained in the ordinal responses to be retained.
@@ -239,7 +245,7 @@ which quantify changes in the probability of responding at or above category $j$
 These estimands also clarify the relationship between the proposed framework and existing empirical practice. Assigning numerical scores to ordinal categories estimates
 
 \[
-\mathbb{E} = \left[ s(Y_i(1))-s(Y_i(0)) \right],
+\mathbb{E}\left[ s(Y_i(1))-s(Y_i(0)) \right],
 \]
 
 where $s(\cdot)$ denotes the chosen scoring rule. This quantity is well defined for a fixed coding rule but generally does not identify a treatment effect on the underlying latent attitude. Similarly, dichotomizing an ordinal outcome estimates one cumulative treatment effect corresponding to a single threshold while discarding information about the remaining response categories. Estimating the full ordinal response distribution instead makes both category-specific and cumulative treatment effects available simultaneously, allowing researchers to select the quantity most appropriate for their substantive question after estimation rather than before it.
@@ -264,6 +270,17 @@ The remaining statistical problem is therefore estimation of this distribution. 
 
 The dominant approach to modeling ordinal outcomes in political science is the ordered response model, most commonly ordered logit or ordered probit. These models combine the latent-index representation in Equation~\eqref{eq:latent} with the threshold-crossing measurement model introduced in Section~\ref{subsec:setup}. By imposing a strict parametric structure on both the systematic component (a linear index) and the latent error distribution (normal or logistic), these models are highly efficient. Political methodologists have long recognized the limitations of rigid, symmetric error distributions, prompting early parametric generalizations such as the \textit{scobit} (skewed logit) model \citep{Nagler1994a}, which introduces an additional parameter to accommodate asymmetric latent tails. Yet, while scobit relaxes symmetry, it remains constrained within a fixed parametric family. In small samples (e.g., $N < 500$) or when prior theoretical knowledge strongly dictates a symmetric, unimodal response process, ordered probit and logit remain excellent choices. However, when attitudes are polarized (multimodal), heteroskedastic, or subject to ceiling and floor effects, these rigid parametric assumptions induce severe bias, distorting the estimated category probabilities that form the basis of substantive interpretation.
 
+The restriction that matters most for causal analysis is not the shape of $F$ but the assumption that the treatment acts only through the location of the latent index. This assumption sharply limits the patterns of category effects an ordered response model can produce.
+
+\begin{proposition}[Shape restriction of location-shift ordered models]
+\label{prop:singlecross}
+Suppose $P(Y_i\le j\mid D_i,X_i)=F(\alpha_j-h(X_i)-\tau D_i)$ for a continuous distribution function $F$ with a unimodal density, and $\tau>0$. Then for every $x$, the conditional category effects $\Delta_j(x)=P(Y_i=j\mid D_i=1,X_i=x)-P(Y_i=j\mid D_i=0,X_i=x)$ change sign at most once in $j$, from negative to positive.
+\end{proposition}
+
+\noindent The proof is short. Write $\Delta_j(x)=G_{j-1}(x)-G_j(x)$ with $G_j(x)=F(\alpha_j-h(x))-F(\alpha_j-h(x)-\tau)\ge 0$ and $G_0=G_J=0$. As a function of $a=\alpha_j-h(x)$, $G(a)=F(a)-F(a-\tau)$ has derivative $f(a)-f(a-\tau)$, which is nonnegative to the left of the mode of $f$, nonpositive once $a-\tau$ exceeds the mode, and decreasing in between, so $G$ is unimodal; hence $\Delta_j(x)$ is negative while $G_j$ rises and positive once it falls. A treatment that moves respondents out of an intermediate category toward both ends of the scale has category effects with two sign changes and therefore cannot be represented. The ordered model then averages the two movements into a small location shift, and the estimated effect can be close to zero even when the treatment changes the response distribution substantially (Section~\ref{sec:application}). The same argument shows that the model's effects on interior categories are approximately $\tau\{f(\alpha_{j-1}-h)-f(\alpha_j-h)\}$, which is small, with correspondingly narrow confidence intervals, whenever the category straddles the mode. Averaging over $X$ can add sign changes only through dispersion of the index across respondents.
+
+Partial (or generalized) proportional odds models \citep{Peterson1990a, Williams2006a} relax the location-shift restriction by letting some coefficients differ across thresholds, but unconstrained versions can produce crossing cumulative probabilities and they keep the logistic link. The estimator proposed below lets the treatment shift the thresholds subject to their ordering and learns the link.
+
 On the opposite end of the methodological spectrum, because category-specific treatment effects are nonparametrically identified, one could discard models entirely and rely on a fully nonparametric empirical frequency estimator. This approach computes conditional category probabilities directly from observed sample proportions in each treatment-covariate cell. While asymptotically unbiased and consistent, this robust nonparametric property comes at a severe cost in finite samples. In the sample sizes typical of empirical survey experiments, the fully nonparametric estimator suffers from the curse of dimensionality. It cannot easily incorporate continuous baseline covariates, and it is highly vulnerable to sparse-data issues, possibly resulting in enormous estimation variance. 
 
 This creates a fundamental bias-variance tradeoff: standard parametric models have low variance but high bias under misspecification, while fully nonparametric estimators are unbiased but suffer from crippling finite-sample variance. 
@@ -276,22 +293,25 @@ The preceding discussion suggests that the objective is not simply to throw off-
 \subsection{A Flexible Likelihood-Based Framework}
 \label{subsec:framework}
 
-The preceding discussion suggests that the objective is not simply to replace the normal or logistic error distribution with a more flexible alternative. Rather, the goal is to estimate the conditional ordinal response distribution while preserving the probabilistic structure that makes ordered response models attractive. 
+The threshold flow keeps the threshold-crossing structure of ordered response models and relaxes the two restrictions that drive Proposition~\ref{prop:singlecross}: the fixed error distribution and the assumption that treatment acts only through the location of the index. For $j=1,\dots,J-1$,
+\begin{equation}
+  P(Y_i\le j\mid D_i,X_i)=F_\psi\big(c_j(D_i)-W_i^\top\beta\big),
+  \qquad F_\psi=\Lambda\circ T_\psi,
+\label{eq:tflow}
+\end{equation}
+where $W_i=(D_i,X_i)$ enters a linear index, $\Lambda$ is the standard logistic distribution function, and $T_\psi$ is a strictly increasing normalizing flow described in Section~\ref{subsec:flow}. The thresholds depend on the treatment through their gaps,
+\[
+  c_1(d)=\alpha_1,\qquad c_{j+1}(d)-c_j(d)=\operatorname{softplus}\big(\gamma_j+d^\top\delta_j\big)+\epsilon,
+\]
+with a small floor $\epsilon>0$, so the thresholds remain ordered for every treatment value and the implied cumulative probabilities never cross.
 
-The proposed Conditional Normalizing Flow (CNF) framework bridges this gap, positioning itself as an optimal compromise on the efficiency-robustness frontier. Like standard parametric models, the CNF retains high statistical efficiency and finite-sample stability: it can explicitly models the systematic component $m(X_i, D_i)$ to leverage covariate-driven precision gains, and utilizes the ordered threshold-crossing structure to borrow strength across adjacent categories, mitigating sparse-data and zero-cell issues. At the same time, like the empirical frequency estimator, the CNF remains robust to distributional misspecification by learning the shape of the latent error distribution $F(\cdot)$ directly from the data. The resulting estimator thus combines the covariate-adjustment and smoothing advantages of parametric regression with the distributional flexibility of nonparametric frequency estimators.
+Each component has a specific role. The index $W_i^\top\beta$ pools information across covariates, exactly as in ordered logit or in regression adjustment of a difference in means, and carries a location shift of the treatment. The treatment-specific gaps $\delta$ let the treatment change the spacing of the thresholds. With a binary treatment, the location shift and the $J-2$ gap parameters give each arm $J-1$ free thresholds, so the distribution of responses in each arm is unrestricted, as it is for the nonparametric difference in proportions; in particular, the polarizing pattern excluded by Proposition~\ref{prop:singlecross} is allowed. The flow $T_\psi$ lets the data determine the shape of the latent error distribution, which governs how the covariate index translates into category probabilities.
 
-Under this unified framework, the latent outcome representation in Equation~\eqref{eq:latent} is preserved, but we generalize how its individual components are modeled. Recall that the latent outcome consists of two parts: the systematic component $m(X_i, D_i)$ and the latent error distribution $F(\cdot)$. Existing estimators correspond to restrictive choices of these two components. Ordered logit and ordered probit specify both parts parametrically, whereas semiparametric estimators typically relax only the latent error distribution.
+The model nests the familiar specifications. With $\delta=0$ and $T_\psi$ equal to the identity, \eqref{eq:tflow} is ordered logit. With $T_\psi$ equal to the identity and $\delta$ free, it is an ordered logit with treatment-specific thresholds, a partial proportional odds model in the treatment whose thresholds are constrained to stay ordered. A likelihood-ratio test of $\delta=0$, with $J-2$ degrees of freedom per treatment indicator, is therefore a built-in specification test of the location-shift restriction.
 
-The proposed framework allows flexibility in either or both components while retaining a common likelihood-based estimation procedure. When substantive theory suggests that treatment and covariates operate through a common latent index, the systematic component may be specified parametrically while the latent error distribution is estimated flexibly. This specification may be viewed as a semiparametric generalization of ordered response models. Alternatively, when the functional relationship between covariates and the latent outcome is itself uncertain, the systematic component may also be estimated nonparametrically. In this way, the same estimation framework spans classical latent-index models, semiparametric ordered response models, and fully flexible conditional distribution estimators without requiring different inferential procedures.
+The resulting estimator is a middle ground in the sense of Section~\ref{subsec:existing}. Like the difference in proportions, it does not restrict how the treatment changes the response distribution. Like ordered logit, it borrows strength across covariates and adjacent categories through a single index and a smooth link, which is the source of its precision gains. Because the model is fitted by maximum likelihood with a finite number of parameters, standard likelihood-based inference applies (Section~\ref{subsec:asymptotics}).
 
-The framework is implemented using conditional normalizing flows to model unknown probability distributions. Unlike kernel-based semiparametric estimators, conditional normalizing flows scale naturally to high-dimensional conditioning variables while retaining exact likelihood evaluation. Consequently, they preserve the familiar inferential machinery of ordered response models, including maximum-likelihood estimation, likelihood-based model comparison, and probabilistic calibration, while substantially relaxing distributional assumptions.
-
-A particularly attractive feature of ordinal response models is that the latent error is scalar. Combined with monotone normalizing flows, this permits exact evaluation of both the latent density and its cumulative distribution function. Consequently, the threshold-crossing likelihood can be evaluated exactly without numerical integration, allowing the proposed estimator to remain computationally tractable while flexibly modeling the latent error distribution.
-
-In addition, the CNF framework also bridges the gap between structural choice models and modern semiparametric causal inference. Because probability-based effects are nonparametrically identified, recent econometric literature has increasingly relied on Double Machine Learning (DML) and Efficient Influence Functions (EIF) to isolate distributional and ordinal treatment effects \citep{Chernozhukov2013b}. A major practical challenge in applying DML to ordinal outcomes, however, is that estimating the nuisance parameters $P(Y_i \le j \mid X_i, D_i)$ independently for each threshold often leads to crossing predictions in finite samples. For example, predicting that $P(Y_i \le 2) < P(Y_i \le 1)$, yielding mathematically impossible negative category probabilities.
-
-While the primary objective of this paper is to directly estimate the structural shape of the conditional ordinal response distribution, the CNF framework provides a natural solution for researchers who wish to pursue formal semiparametric efficiency. By jointly modeling the entire distribution through a single, strictly monotonic latent transformation, the CNF guarantees that the estimated cumulative probabilities never cross. Consequently, the proposed flow-based estimator can serve as a highly efficient, structure-preserving nuisance estimator that can be plugged directly into existing EIF/AIPW pipelines for doubly robust estimation.
-
+Probability-based effects are nonparametrically identified, and recent work estimates them with double machine learning and efficient influence functions \citep{Chernozhukov2013b}. Estimating $P(Y_i\le j\mid X_i,D_i)$ separately for each threshold, as these procedures typically do, can produce crossing predictions in finite samples. Because the threshold flow models the whole distribution through ordered thresholds and a monotone link, its fitted probabilities never cross, and it can serve as a structure-preserving nuisance estimator in such procedures; Remark~\ref{rem:augmented} describes the corresponding augmented estimator for randomized experiments.
 
 \subsection{Modeling the Latent Error Distribution with Normalizing Flows}
 \label{subsec:flow}
@@ -325,7 +345,7 @@ While the primary objective of this paper is to directly estimate the structural
     };
 
     \node at (0,-0.35) {\small Base distribution};
-    \node at (0,-0.75) {\small $z\sim N(0,1)$};
+    \node at (0,-0.75) {\small $z\sim \mathrm{Logistic}(0,1)$};
 \end{scope}
 
 % --------------------------------------------------
@@ -333,18 +353,18 @@ While the primary objective of this paper is to directly estimate the structural
 % --------------------------------------------------
 \node[draw, rounded corners, align=center, minimum width=2.8cm, minimum height=1.1cm]
     (flow) at (0,1.25)
-    {\small Conditional\\[-0.1em]\small normalizing flow\\[-0.1em]\small $T_\phi(\cdot\mid D_i,X_i)$};
+    {\small Monotone\\[-0.1em]\small spline flow\\[-0.1em]\small $T_\psi(\cdot)$};
 
 \draw[->,thick] (-2 ,1.55) -- (-1.4, 1.45);
 \draw[->,thick] (1.4, 1.45) -- (2.25,1.55);
 
 \node[align=center] at (0,2.55)
     {\small Generative direction:\\[-0.1em]
-     \small $\varepsilon_i=T_\phi(z_i\mid D_i,X_i)$};
+     \small $\varepsilon_i=T_\psi^{-1}(z_i)$};
 
 \node[align=center] at (0,-0.55)
     {\small Normalizing direction:\\[-0.1em]
-     \small $z_i=T_\phi^{-1}(\varepsilon_i\mid D_i,X_i)$};
+     \small $z_i=T_\psi(\varepsilon_i)$};
 
 \draw[<-,thick,dashed] (-2,0.85) -- (-1.4, 0.95);
 \draw[<-,thick,dashed] (1.4, 0.95) -- (2.25,0.85);
@@ -355,7 +375,7 @@ While the primary objective of this paper is to directly estimate the structural
 \begin{scope}[shift={(4.6,0)}]
     \draw[thick] (-2.1,0) rectangle (2.5,3.0);
     \draw[->] (-1.75,0.25) -- (1.75,0.25) node[right] {\small $\varepsilon$};
-    \draw[->] (-1.75,0.25) -- (-1.75,2.35) node[above right] {\small $f_\varepsilon(\varepsilon\mid D,X)$};
+    \draw[->] (-1.75,0.25) -- (-1.75,2.35) node[above right] {\small $f_\varepsilon(\varepsilon)$};
 
     \draw[thick]
     plot[smooth]
@@ -390,76 +410,82 @@ While the primary objective of this paper is to directly estimate the structural
 \label{fig:nf_error}
 \begin{flushleft}
   {\footnotesize
-A conditional normalizing flow transforms a simple base distribution into a flexible latent error distribution. In the proposed ordered-response framework, this replaces the fixed normal or logistic error assumption while retaining likelihood-based estimation.}
+A monotone normalizing flow transforms a simple base distribution into a flexible latent error distribution. In the threshold flow, this replaces the fixed logistic error of ordered logit while retaining exact likelihood-based estimation; $K=1$ recovers the logistic distribution.}
 \end{flushleft}
 \end{figure}
 % }}}
 
-Normalizing flows provide a natural framework for flexible density estimation. Originally introduced by \citet{Rezende2016a}, normalizing flows represent an unknown probability distribution through a sequence of invertible transformations of a simple base distribution. Because each transformation is strictly invertible, probability densities remain analytically tractable through the change-of-variables formula, allowing estimation to proceed directly by maximum likelihood \citep{Kobyzev2021a, Papamakarios2021a}.
+ Originally introduced by \citet{Rezende2016a}, normalizing flows represent an unknown probability distribution through invertible transformations of a simple base distribution. Because each transformation is invertible, densities and distribution functions remain tractable through the change-of-variables formula, and estimation can proceed by maximum likelihood \citep{Kobyzev2021a, Papamakarios2021a}.
 
-Figure~\ref{fig:nf_error} illustrates the basic mechanism. Let $z_i\sim p_Z(z)$ denote a simple base distribution, taken throughout this paper to be the standard normal distribution. A conditional normalizing flow transforms this base distribution into the latent error distribution through an invertible mapping,
+In ordered response models the latent error is a scalar, so a single monotone transformation suffices. Figure~\ref{fig:nf_error} illustrates the construction. Let $z_i$ follow the standard logistic distribution and let $T_\psi:\mathbb{R}\to\mathbb{R}$ be strictly increasing. The latent error $\varepsilon_i=T_\psi^{-1}(z_i)$ then has distribution function
 \[
-\varepsilon_i = T_\phi(z_i\mid D_i,X_i),
+F_\psi(e)=P(\varepsilon_i\le e)=\Lambda\big(T_\psi(e)\big),
 \]
-where the transformation is parameterized by $\phi$ and conditioned on the treatment and covariates. The same transformation may be inverted, $z_i = T_\phi^{-1}(\varepsilon_i\mid D_i,X_i)$, allowing observations to be mapped back to the base distribution. This invertibility enables exact likelihood evaluation through the standard change-of-variables formula:
-\[
-f_\varepsilon(\varepsilon_i\mid D_i,X_i) = p_Z(z_i)
-\left|
-\det \frac{\partial T_\phi^{-1}(\varepsilon_i\mid D_i,X_i)} {\partial\varepsilon_i}
-\right|.
-\]
+which is the link in \eqref{eq:tflow}. The distribution function is available in closed form, so the threshold-crossing likelihood is evaluated exactly, without numerical integration.
 
-Unlike kernel density estimators or generic deep neural networks, the transformation $T_\phi(\cdot)$ must guarantee strict monotonicity. We construct $T_\phi(\cdot)$ using monotonic rational-quadratic splines (RQS) \citep{Durkan2019a}. Intuitively, an RQS divides the continuous latent space into a set of $K$ distinct bins (or knots). Within each bin, it fits a smooth, strictly monotonic rational-quadratic polynomial. The parameters governing these bins (their widths, heights, and boundary derivatives) are outputted dynamically \footnote{The range of these hyperparameters can be set to further regulate the transformation} by a conditioning neural network based on $D_i$ and $X_i$. For our empirical implementations, we typically employ $K=8$ bins and a lightweight conditioner network (e.g., two hidden layers of 32 units). Because the RQS construction is piecewise analytical and one-dimensional, it provides extreme flexibility while permitting exact closed-form evaluation of both the inverse transformation and the implied cumulative distribution function (CDF). This crucial feature avoids the computationally expensive and unstable numerical integration required by other flexible ordered response estimators.
+I construct $T_\psi$ as a monotone rational-quadratic spline \citep{Durkan2019a}. The spline divides an interval $[-B,B]$ into $K$ bins and fits a strictly increasing rational-quadratic function within each bin; its parameters $\psi$ are the bin widths, heights, and the derivatives at the interior knots. Outside $[-B,B]$ the transformation is the identity, so the latent error has logistic tails. With $K=1$ the spline is the identity and $F_\psi=\Lambda$. The flow is global: it does not depend on $D_i$ or $X_i$, which enter only through the index and the thresholds. Because the flow only reshapes a scalar distribution, a small number of bins suffices, and I choose $K\in\{1,2,3\}$ by the Bayesian information criterion. The identity tails also keep the log-likelihood growing at most linearly in the index, which simplifies the asymptotic theory below.
 
 \subsection{Identification of the Latent Error Distribution}
 \label{error_identification}
-A fundamental theoretical question when relaxing the parametric error assumption is whether the observed ordinal data actually contain sufficient information to identify the shape of the unknown latent error distribution $F$. Following classical identification results for semiparametric index models \citep{Manski1988a, Klein1993a, Klein2002a}, the latent error distribution is nonparametrically identified provided the systematic index $m(X_i, D_i) = h(X_i) + D_i^\top\tau$ is sufficiently quasi-continuous. 
-
-Specifically, identification requires at least one continuous covariate in $X_i$ with a non-zero coefficient (often termed a \textit{special regressor}) and sufficiently large support. Because the index acts as a shifting location parameter, continuous variation in $m(X_i, D_i)$ effectively sweeps the fixed measurement thresholds $\alpha_j$ across the support of $\varepsilon_i$. The observed threshold probabilities, 
-\[
-P(Y_i \le j \mid X_i, D_i) = F(\alpha_j - m(X_i, D_i)),
-\]
-thus continuously trace out the entire cumulative distribution function of the error term. This quasi-continuous variation ensures that the normalizing flow has a unique, identifiable distributional target to learn from the data, establishing the theoretical validity of our flexible estimator. Appendix~\ref{app:estimation} provides the formal statement of these regularity conditions and the resulting consistency theorem.
-
-Ultimately, the conditional flow is used solely to model the latent error distribution $F$. As outlined in Section~\ref{subsec:framework}, this error distribution is then paired with either a parametric linear index (the \textit{Structured Flow}) or a fully nonparametric systematic component (the \textit{Model-Free Flow}). Both specifications share the same likelihood and estimation procedure, utilizing the exact CDF evaluated by the RQS flow.
+The category and cumulative effects do not require identifying the latent error distribution. They are functionals of the observed conditional response distribution and are identified under Theorem~\ref{theorem:prob_id}; with treatment-specific thresholds, the model places no restriction on the response distribution of each treatment arm. Identification of $F_\psi$ and $\beta$ separately matters only for interpreting the latent index. Following classical results for semiparametric index models \citep{Manski1988a, Klein1993a, Klein2002a}, $F$ is identified up to location and scale when the index contains a continuous covariate with a nonzero coefficient and sufficiently large support, because variation in the index then traces out $F(\alpha_j-W_i^\top\beta)$ over the support of the error. Appendix~\ref{app:estimation} states these conditions formally. In the asymptotic theory below, the parameters are normalized so that the model is identified, and the effects are invariant to the normalization.
 
 \subsection{Likelihood-Based Estimation and Causal Estimands}
 \label{subsec:likelihood}
 
-The latent-index representation, together with the threshold-crossing measurement model introduced in Section~\ref{subsec:setup}, implies that the probability of observing response category $j$ is
-\begin{align*}
-P(Y_i=j\mid D_i,X_i) &= P\left( \alpha_{j-1} < Y_i^\ast \le \alpha_j \mid D_i,X_i \right) \\
-&= F_\phi \left( \alpha_j - m(X_i, D_i) \mid D_i,X_i \right)
-- F_\phi \left( \alpha_{j-1} - m(X_i, D_i) \mid D_i,X_i \right),
-\end{align*}
-where $m(X_i, D_i)$ is the systematic component (e.g., $h(X_i) + D_i^\top\tau$ in the \textit{Structured Flow}) and $F_\phi(\cdot)$ denotes the conditional cumulative distribution function implied by the RQS normalizing flow with parameters of $\phi$. This expression structurally mirrors ordered logit and ordered probit, differing only in that the latent error distribution $F_\phi$ is estimated directly from the data rather than assumed \textit{a priori}. 
-
-Assuming independent observations, the log-likelihood for the observed ordinal responses is
+Under \eqref{eq:tflow}, the probability of observing category $j$ is
 \[
-\ell(\Theta) = \sum_{i=1}^{n} \sum_{j=0}^{J} 1(Y_i=j) \log P(Y_i=j\mid D_i,X_i),
+P(Y_i=j\mid D_i,X_i)=F_\psi\big(c_j(D_i)-W_i^\top\beta\big)-F_\psi\big(c_{j-1}(D_i)-W_i^\top\beta\big),
 \]
-where $\Theta$ collects all unknown parameters of the latent outcome model (parameters for $h(\cdot)$ and $\tau$), the conditional normalizing flow network ($\phi$), and the reporting thresholds ($\alpha$). These parameters, as denote by Theorem~\ref{theorem:locationscale}, only identified up to location and scale, unlike the distributional effect such as category-specific effects. 
-
-The parameters are estimated by maximizing the likelihood using a combination of stochastic gradient-based Adam optimizer, and a quasi-Newton method. Because the one-dimensional RQS flow admits exact, closed-form evaluation of the cumulative distribution function, the resulting objective remains a genuine, exact log-likelihood rather than a numerical approximation or a surrogate prediction loss. Consequently, estimation retains the highly desirable features of classical ordered response models including likelihood-based estimation. Furthermore, because estimation proceeds by maximum likelihood over smooth, finite-dimensional spline parameters, standard asymptotic normality holds. This ensures the theoretical validity of the nonparametric bootstrap for post-estimation uncertainty quantification, a property that often fails for other nonparametric machine learning estimators like standard random forests \citep[see Appendix~\ref{app:estimation} for formal regularity conditions]{Bickel1981a}.
-
-Once the model is fitted, it directly yields the strictly monotonic, non-crossing conditional probabilities $\widehat{P}(Y_i \le j \mid D_i, X_i)$ and $\widehat{P}(Y_i=j \mid D_i, X_i)$. These conditional probabilities serve as the fundamental building blocks for estimating distributional causal effects. Researchers can utilize these probabilities in two primary ways depending on their empirical design.
-
-For randomized survey experiments, causal quantities are obtained by direct regression standardization, corresponding to the plug-in estimator of the g-formula \citep{Robins1986a}. For example, the estimated category-specific treatment effect is:
-
+with $c_0=-\infty$ and $c_J=\infty$. Collect the parameters in $\theta=(\beta,\alpha_1,\gamma,\delta,\psi)$. Assuming independent observations, the log-likelihood is
 \[
-\widehat{\Delta}_j = 
-\frac{1}{n}
-\sum_{i=1}^{n} \left[ \widehat{P}(Y_i=j\mid D_i=1,X_i) - \widehat{P}(Y_i=j\mid D_i=0,X_i) \right].
+\ell_n(\theta)=\sum_{i=1}^{n}\sum_{j=1}^{J}1(Y_i=j)\log P_\theta(Y_i=j\mid D_i,X_i).
 \]
-Cumulative treatment effects are computed analogously:
+I maximize $\ell_n(\theta)-c\,\mathrm{pen}(\psi)$, where $\mathrm{pen}(\psi)$ is a small ridge penalty on the spline parameters that shrinks $T_\psi$ toward the identity and whose weight does not grow with $n$, using a quasi-Newton (L-BFGS) algorithm started from the ordered logit estimates and from perturbed starting values. The number of bins $K$ is chosen by the Bayesian information criterion over $\{1,2,3\}$.
+
+Causal quantities are obtained by regression standardization, the plug-in estimator of the g-formula \citep{Robins1986a}. The estimated category-specific effect is
 \[
-\widehat{\Delta}_{\ge j} = 
-\frac{1}{n} \sum_{i=1}^{n} \left[ \widehat{P}(Y_i\ge j\mid D_i=1,X_i) - \widehat{P}(Y_i\ge j\mid D_i=0,X_i) \right].
+\widehat{\Delta}_j=\frac{1}{n}\sum_{i=1}^{n}\left[\widehat{P}(Y_i=j\mid D_i=1,X_i)-\widehat{P}(Y_i=j\mid D_i=0,X_i)\right],
 \]
+and cumulative effects are computed analogously,
+\[
+\widehat{\Delta}_{\ge j}=\frac{1}{n}\sum_{i=1}^{n}\left[\widehat{P}(Y_i\ge j\mid D_i=1,X_i)-\widehat{P}(Y_i\ge j\mid D_i=0,X_i)\right].
+\]
+Confidence intervals are percentile intervals from the nonparametric bootstrap, resampling respondents (or clusters of observations, such as respondents in a conjoint design), refitting with $K$ fixed at its full-sample value.
 
-Alternatively, in observational settings with high-dimensional confounding, simple plug-in estimators may suffer from regularization bias. In such cases, the CNF's predicted probabilities can serve as first-stage nuisance estimators within a Double Machine Learning \citep[DML]{Chernozhukov2024a} or Targeted Maximum Likelihood Estimation \citep[TMLE]{Laan2006a} framework. By plugging the flow's conditional probabilities into the Augmented Inverse Probability Weighting \citep[AIPW]{Robins1994a} Efficient Influence Function (EIF), researchers can obtain doubly robust, root-$n$ consistent estimates of the causal estimands \citep{Chernozhukov2013b}. Crucially, because the CNF jointly models the distribution and strictly respects the ordinal thresholds, it completely eliminates the crossing probability errors that plague standard DML applications to ordinal outcomes. 
+\subsection{Asymptotic Properties}
+\label{subsec:asymptotics}
 
-In sum, the proposed likelihood-based framework separates the task of statistical estimation from causal interpretation. The model is fitted once to learn the structural shape of the conditional response distribution, and substantive quantities of interest are subsequently obtained as mathematically coherent post-estimation functionals such as difference in probabilities in case of category-specific effects.
+For fixed $K$, the threshold flow is a finite-dimensional parametric model, so the theory of maximum likelihood under possible misspecification applies \citep{White1982a, Newey1994a}. Let $\theta^*$ denote the parameter value that minimizes the Kullback--Leibler divergence between the model and the true conditional distribution of $Y_i$ given $(D_i,X_i)$, and let $\Delta^*_j=\mathbb{E}_X[P_{\theta^*}(Y=j\mid 1,X)-P_{\theta^*}(Y=j\mid 0,X)]$ be the corresponding effect. The spline widths and heights are normalized to sum to zero, which removes the only exact reparameterization of the model.
+
+\begin{assumption}[Regularity]\label{ass:regularity}
+(i) The observations (or clusters of bounded size) are independent and identically distributed. (ii) The parameter space is compact and $\theta^*$ is its unique KL minimizer, in the interior. (iii) $\mathbb{E}\|X_i\|^2<\infty$. (iv) With probability one, no index value $c_j(D_i)-W_i^\top\beta^*$ coincides with a knot of $T_{\psi^*}$. (v) The expected Hessian of the log-likelihood at $\theta^*$ is nonsingular.
+\end{assumption}
+
+\noindent Condition (iii) suffices for a dominating function because the identity tails of $T_\psi$ make the log-likelihood grow at most linearly in the index, and the gap floor keeps every category probability positive. Condition (iv) is needed because the spline is continuously differentiable but its second derivative jumps at the knots; it holds automatically when the index contains a continuous covariate.
+
+\begin{theorem}[Asymptotic normality]\label{theorem:asymptotic}
+Under Assumption~\ref{ass:regularity}, $\hat\theta\to_p\theta^*$ and, for each $j$, $\sqrt{n}(\widehat{\Delta}_j-\Delta^*_j)\Rightarrow N(0,V_j)$ with influence function
+\[
+\phi_j(Y_i,D_i,X_i)=g_j(X_i;\theta^*)-\Delta^*_j-G_j^\top H^{-1}s(Y_i,D_i,X_i;\theta^*),
+\]
+where $g_j(x;\theta)=P_\theta(Y=j\mid 1,x)-P_\theta(Y=j\mid 0,x)$, $G_j=\mathbb{E}[\nabla_\theta g_j(X_i;\theta^*)]$, $s$ is the score and $H$ the expected Hessian. The nonparametric bootstrap, over observations or clusters, consistently estimates the distribution of $\sqrt{n}(\widehat{\Delta}_j-\Delta^*_j)$. The same holds for cumulative effects.
+\end{theorem}
+
+\noindent The first term of the influence function reflects averaging over the covariate distribution and the second the estimation of $\theta$. The penalty is of order $n^{-1}$ on the average log-likelihood and does not affect the limit. The proof (Appendix~\ref{app:estimation}) combines \citet[Theorems 2.1 and 3.1]{Newey1994a} with a delta-method argument for the standardization step; bootstrap consistency follows from \citet{Arcones1992a}, and the clustered case from \citet{Hansen2019a}.
+
+\begin{theorem}[Correct specification]\label{theorem:efficiency}
+If the true conditional distribution belongs to the model, then $\Delta^*_j=\Delta_j$, and $V_j$ is the smallest asymptotic variance among regular estimators in the model. In particular, $V_j$ is no larger than the asymptotic variance of the difference in proportions. If $X_i$ is empty, $\widehat{\Delta}_j$ equals the difference in proportions for every $K$.
+\end{theorem}
+
+\noindent The last statement holds because, without covariates, the model with treatment-specific thresholds and a bijective link is saturated in each arm, so the maximum likelihood estimator reproduces the observed arm proportions. Under misspecification, $\Delta^*_j$ can differ from $\Delta_j$; the agreement between the threshold flow and the difference in proportions in the applications is therefore informative about specification.
+
+\begin{proposition}[Choice of $K$]\label{prop:bic}
+Let $K^*$ be the smallest $K$ in the grid whose KL minimum is the smallest. Under Assumption~\ref{ass:regularity} for each $K$ in the grid, the BIC choice satisfies $P(\widehat K=K^*)\to 1$, so the estimator with $\widehat K$ has the limit distribution of Theorem~\ref{theorem:asymptotic} at $K=K^*$ \citep{Sin1996a}.
+\end{proposition}
+
+\begin{remark}[Augmented estimator]\label{rem:augmented}
+In randomized experiments, adding the inverse-probability-weighted residual $n^{-1}\sum_i[D_i\{1(Y_i=j)-\widehat P(Y_i=j\mid 1,X_i)\}/\hat\pi-(1-D_i)\{1(Y_i=j)-\widehat P(Y_i=j\mid 0,X_i)\}/(1-\hat\pi)]$ to $\widehat\Delta_j$ yields an estimator that is consistent for $\Delta_j$ and asymptotically normal even when the model is misspecified, and that attains the semiparametric efficiency bound when it is correctly specified \citep{Tsiatis2008a}. Because the model is parametric, no sample splitting is required. I report the plug-in estimator in this paper and leave the augmented version for future work. Letting $K$ grow with $n$ would make the link nonparametric; asymptotic normality of the effects then follows from sieve theory under rate conditions \citep{Shen1997a, Chen2007a}.
+\end{remark}
 
 \clearpage
 
@@ -469,149 +495,180 @@ In sum, the proposed likelihood-based framework separates the task of statistica
 \subsection{Simulation Design}
 \label{subsec:sim_design}
 
-Each simulation begins by generating a synthetic population of one million observations from the latent-index model in Equation~\eqref{eq:latent}. The latent outcome is converted into an observed ordinal response through the threshold-crossing measurement model introduced in Section~\ref{subsec:setup}, with common reporting thresholds fixed across treatment conditions. Because the population is sufficiently large, the true category-specific and cumulative treatment effects can be computed with negligible Monte Carlo error before sampling begins. Consequently, all reported estimation error reflects true finite-sample performance rather than uncertainty in the reference values.
+Each simulation begins by generating a synthetic population of one million observations from a latent-index model with five ordered categories. The latent outcome is converted into an observed ordinal response through the threshold-crossing measurement model of Section~\ref{subsec:setup}. Because the population is large, the true category-specific and cumulative treatment effects are computed with negligible Monte Carlo error before sampling begins. Treatment is completely randomized, and the covariates are one binary and three standard normal variables. For each data-generating process, I draw 200 independent random samples of sizes $n\in\{500,1000,2000\}$.
 
-Treatment assignment is completely randomized, ensuring that the identification assumptions developed in Section~\ref{sec:causalordinal} hold by construction. For each data-generating process, I draw 100 independent random samples of sizes $n\in\{500,1000,2000\}$ from the population. Each sampled dataset is analyzed independently, and performance measures are aggregated across Monte Carlo replications.
+The data-generating processes isolate different departures from the ordered logit model. Two benchmarks generate latent errors from the normal and logistic distributions with a location-shift treatment effect, under which ordered probit and ordered logit are correctly specified. Three settings keep the location shift but change the error distribution: a skewed log-normal error, a polarized bimodal mixture, and an error whose scale depends on a covariate and on the treatment. One setting makes the treatment effect a nonlinear function of the index, so that the linear index of every estimator is misspecified. Three settings let the treatment shift the response thresholds directly: one in which the thresholds move toward the center, so that treatment moves mass from the middle categories to both ends with no location shift (the pattern excluded by Proposition~\ref{prop:singlecross}); one in which only the top threshold moves; and one in which treatment both shifts the location and widens the central gaps. A final setting makes the covariates strongly prognostic, with a latent $R^2$ of about .75 and a small location shift, to study precision gains from covariate adjustment.
 
-The simulation considers six data-generating processes designed to isolate different departures from the assumptions underlying classical ordered response models. Two benchmark settings generate latent errors from the normal and logistic distributions, under which ordered probit and ordered logit are correctly specified, respectively. The remaining settings introduce skewed latent errors, polarized (multimodal) latent attitudes, heteroskedastic latent errors, and nonlinear latent response functions. Together, these scenarios represent empirical features frequently encountered in survey experiments, allowing the consequences of different modeling assumptions to be examined separately.
-
-Five estimators are compared, representing different points on the bias-variance tradeoff spectrum.
-Empirical Distribution Estimator is a fully nonparametric approach that estimates category probabilities directly from observed treatment-arm frequencies. While asymptotically unbiased, it cannot easily incorporate covariates and suffers from high variance in finite samples.
-Ordered Probit and Ordered Logit are fully parametric models that pool information efficiently but risk severe bias under misspecification.
-Structured Flow is the proposed middle ground estimator that retains the linear latent-index model to borrow strength across covariates, while estimating the latent error distribution flexibly.
-Model-Free Flow is a fully flexible specification that estimates not only the shape of the latent error distribution, but also the systematic component, $m(X_{i}, D_{i})$.
-
-Performance is evaluated using bias, absolute bias, and root mean squared error (RMSE) for the distributional causal effects introduced in Section~\ref{subsec:estimands}. Because all estimators target the exact same causal estimands under identical identification assumptions, differences in performance reflect only the statistical consequences of the modeling choices.
+Six estimators are compared: the difference in proportions; regression adjustment of the category indicators (OLS of $1(Y_i=j)$ on the treatment and centered covariates); ordered probit; ordered logit; the threshold flow with $K$ chosen by BIC; and the threshold flow with $K=1$, which is an ordered logit with treatment-specific thresholds. All covariate-adjusted estimators use the same covariates. Performance is evaluated by bias, root mean squared error, and the Monte Carlo standard deviation of each estimator relative to that of the difference in proportions, for the category-specific and cumulative effects of Section~\ref{subsec:estimands}. % [PENDING] coverage and width of bootstrap intervals in a subset of settings
 
 \subsection{Simulation Results}
 \label{subsec:sim_results}
 
-\begin{figure}
-  \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_app_normal_linear_N2000.pdf}
-  \end{center}
-  \caption{Single Index Model with Normal Error}\label{fig:baseline}
-  \vspace{0.5em}
-  \footnotesize
-  \begin{flushleft}
-  \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
-  \end{flushleft}
-\end{figure}
+% [PENDING] Results of the threshold-flow Monte Carlo rerun (python_scripts/run_mc.py, 2026-12-27; outputs in
+% mc_results/mc_results_<setting>_tflow_n<n>_N1000000.csv). To be written once the runs finish.
+\textbf{[Results pending: Monte Carlo rerun with the threshold flow.]}
 
-\begin{figure}
-  \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_polarized_mixture_N2000.pdf}
-  \end{center}
-  \caption{Single Index Model with Bimodal Error}\label{fig:polarized}
-  \vspace{0.5em}
-  \footnotesize
-  \begin{flushleft}
-  \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
-  \end{flushleft}
-\end{figure}
-
-\begin{figure}
-  \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_heteroskedastic_N2000.pdf}
-  \end{center}
-  \caption{Single Index Model with heteroskedastic Error}\label{fig:heteroskedastic}
-  \vspace{0.5em}
-  \footnotesize
-  \begin{flushleft}
-  \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
-  \end{flushleft}
-\end{figure}
-
-\begin{figure}
-  \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_wasserstein_convergence.pdf}
-  \end{center}
-  \caption{Asymptotic Convergence (RMSE) in Wasserstein Distance}\label{fig:wasserstein}
-  \vspace{0.5em}
-  \footnotesize
-  \begin{flushleft}
-  \textit{Note:} This figure reports recovery of the entire conditional response distribution through the RMSE of the Wasserstein distance between the estimated and true distributions.
-  \end{flushleft}
-\end{figure}
-
-The benchmark simulation in Figure~\ref{fig:baseline} provides an important validation of the bias-variance tradeoff. Under normally distributed latent errors, ordered probit is perfectly specified and statistically efficient. The raw empirical estimator is unbiased but exhibits noticeably wider confidence intervals. Crucially, the structured flow estimator performs comparably to ordered probit despite relaxing the parametric assumption on the latent error distribution. This indicates that flexibly modeling the error term incurs virtually no efficiency loss when the conventional model happens to be correct.
-
-The advantages of the structured flow become apparent once the latent response mechanism departs from classical assumptions. Figure~\ref{fig:polarized} demonstrates that under a polarized (bimodal) mixture distribution, ordered logit and ordered probit systematically underestimate treatment effects in the extreme response categories, reflecting their inability to accommodate multimodal latent attitudes. The structured flow estimator perfectly tracks the population treatment effects across all response categories. The model-free flow also eliminates the parametric bias but exhibits greater variance, suffering mildly from the curse of dimensionality.
-
-The heteroskedastic design in Figure~\ref{fig:heteroskedastic} presents a more demanding form of misspecification, violating the proportional odds assumption because treatment changes both the location and dispersion of the latent outcome. Here, the parametric ordered response models exhibit severe bias across multiple response categories, particularly in the upper tail of the distribution. In contrast, the structured flow estimator continues to recover the treatment effects with minimal bias, demonstrating that flexibly modeling the latent error distribution substantially improves estimation when scale assumptions are violated.
-
-Figure~\ref{fig:wasserstein} summarizes these findings by examining the recovery of the entire conditional response distribution via the Wasserstein distance. Across all sample sizes and misspecified data-generating processes, the structured flow estimator consistently achieves the lowest RMSE. This result empirically validates the middle ground argument introduced in Section~\ref{subsec:existing}. By utilizing a parametric linear index, the structured flow efficiently borrows strength across covariates, beating the fully nonparametric empirical estimator in finite samples. By leaving the error distribution flexible, it avoids the severe asymptotic bias that plagues ordered probit and ordered logit. 
-
-% Finally, a common concern when adopting flexible machine learning estimators is a potential loss of statistical power. Appendix~\ref{app:simulation} reports a comprehensive Monte Carlo power analysis evaluating Type I and Type II error rates. The results demonstrate that the structured flow maintains nominal false-positive rates and achieves statistical power nearly identical to ordered probit under Gaussian errors, while substantially outperforming parametric models in detecting true effects under skewed or multimodal errors.
-
-Taken together, the simulations suggest a clear practical guideline for applied researchers: the structured flow estimator offers an optimal default for analyzing survey experiments. It balances the robustness of nonparametric estimation with the statistical efficiency of parametric regression, ensuring highly accurate recovery of distributional causal effects even when the true data-generating process is complex and unknown.
+% ---- Previous results (old structured / model-free flows), kept for reference; superseded ----
+% \begin{figure}
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_app_normal_linear_N2000.pdf}
+%   \end{center}
+%   \caption{Single Index Model with Normal Error}\label{fig:baseline}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%   \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
+%   \end{flushleft}
+% \end{figure}
+%
+% \begin{figure}
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_polarized_mixture_N2000.pdf}
+%   \end{center}
+%   \caption{Single Index Model with Bimodal Error}\label{fig:polarized}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%   \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
+%   \end{flushleft}
+% \end{figure}
+%
+% \begin{figure}
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_heteroskedastic_N2000.pdf}
+%   \end{center}
+%   \caption{Single Index Model with heteroskedastic Error}\label{fig:heteroskedastic}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%   \textit{Note:} This figure reports the estimated category-specific treatment effects with the corresponding population quantities when $n = 2000$. Points denote Monte Carlo averages across 100 replications, error bars indicate 95\% Monte Carlo confidence intervals, and the horizontal line marks the true population treatment effect.
+%   \end{flushleft}
+% \end{figure}
+%
+% \begin{figure}
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_wasserstein_convergence.pdf}
+%   \end{center}
+%   \caption{Asymptotic Convergence (RMSE) in Wasserstein Distance}\label{fig:wasserstein}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%   \textit{Note:} This figure reports recovery of the entire conditional response distribution through the RMSE of the Wasserstein distance between the estimated and true distributions.
+%   \end{flushleft}
+% \end{figure}
+%
+% The benchmark simulation in Figure~\ref{fig:baseline} provides an important validation of the bias-variance tradeoff. Under normally distributed latent errors, ordered probit is perfectly specified and statistically efficient. The raw empirical estimator is unbiased but exhibits noticeably wider confidence intervals. Crucially, the structured flow estimator performs comparably to ordered probit despite relaxing the parametric assumption on the latent error distribution. This indicates that flexibly modeling the error term incurs virtually no efficiency loss when the conventional model happens to be correct.
+%
+% The advantages of the structured flow become apparent once the latent response mechanism departs from classical assumptions. Figure~\ref{fig:polarized} demonstrates that under a polarized (bimodal) mixture distribution, ordered logit and ordered probit systematically underestimate treatment effects in the extreme response categories, reflecting their inability to accommodate multimodal latent attitudes. The structured flow estimator perfectly tracks the population treatment effects across all response categories. The model-free flow also eliminates the parametric bias but exhibits greater variance, suffering mildly from the curse of dimensionality.
+%
+% The heteroskedastic design in Figure~\ref{fig:heteroskedastic} presents a more demanding form of misspecification, violating the proportional odds assumption because treatment changes both the location and dispersion of the latent outcome. Here, the parametric ordered response models exhibit severe bias across multiple response categories, particularly in the upper tail of the distribution. In contrast, the structured flow estimator continues to recover the treatment effects with minimal bias, demonstrating that flexibly modeling the latent error distribution substantially improves estimation when scale assumptions are violated.
+%
+% Figure~\ref{fig:wasserstein} summarizes these findings by examining the recovery of the entire conditional response distribution via the Wasserstein distance. Across all sample sizes and misspecified data-generating processes, the structured flow estimator consistently achieves the lowest RMSE. This result empirically validates the middle ground argument introduced in Section~\ref{subsec:existing}. By utilizing a parametric linear index, the structured flow efficiently borrows strength across covariates, beating the fully nonparametric empirical estimator in finite samples. By leaving the error distribution flexible, it avoids the severe asymptotic bias that plagues ordered probit and ordered logit. 
+%
+% % Finally, a common concern when adopting flexible machine learning estimators is a potential loss of statistical power. Appendix~\ref{app:simulation} reports a comprehensive Monte Carlo power analysis evaluating Type I and Type II error rates. The results demonstrate that the structured flow maintains nominal false-positive rates and achieves statistical power nearly identical to ordered probit under Gaussian errors, while substantially outperforming parametric models in detecting true effects under skewed or multimodal errors.
+%
+% Taken together, the simulations suggest a clear practical guideline for applied researchers: the structured flow estimator offers an optimal default for analyzing survey experiments. It balances the robustness of nonparametric estimation with the statistical efficiency of parametric regression, ensuring highly accurate recovery of distributional causal effects even when the true data-generating process is complex and unknown.
 
 \section{Empirical Applications}
 \label{sec:application}
 
-The simulation study examined the finite-sample performance of the proposed estimator under controlled data-generating processes where the true response distribution is known. This section investigates its practical implications using two published survey experiments. The applications were selected because both analyze ordinal outcomes using standard causal designs, yet they represent contrasting empirical settings. In one application, the estimated treatment effects are largely stable across modeling assumptions, whereas in the other, relaxing the parametric assumptions underlying conventional ordered response models leads to substantively different conclusions. Throughout, I report category-specific average marginal effects obtained by regression standardization together with nonparametric bootstrap confidence intervals.
+This section applies the threshold flow to two published survey experiments that illustrate its two uses. In the first, relaxing the location-shift restriction of ordered logit changes the substantive conclusion. In the second, the ordered logit and the threshold flow agree with the nonparametric estimates, and the threshold flow delivers tighter confidence intervals than the difference in proportions. Both applications were chosen from a systematic screen of replication packages with ordinal outcomes and randomized treatments, described in Appendix~\ref{app:screen}. % [PENDING] app:screen to be written (rewrite_plan.md, Section 5.4) Throughout, I report category-specific effects obtained by regression standardization, with 95\% percentile bootstrap confidence intervals, alongside ordered logit and the difference in proportions.
 
-\subsection{\citet{Tomz2020a}: Human Rights and Support for Military Intervention}
-\label{subsec:tomz}
+\subsection{\citet{Conroy-Krutz2025a}: Hate Speech and Support for Media Restrictions}
+\label{subsec:muzzling}
 
-I first revisit the survey experiment of \citet{Tomz2020a}, which examines how information about foreign governments’ human rights records influences public support for military intervention. Respondents were randomly assigned to treatment conditions describing the target country’s human rights practices and subsequently reported their level of support for military action using a five-category ordinal response scale. The original analysis estimated treatment effects using conventional approaches based on ordinal response models.
+\citet{Conroy-Krutz2025a} studies popular support for government restrictions on the media in four African countries (C\^ote d'Ivoire, Kenya, Nigeria and Uganda). In a pre-registered conjoint experiment, 4,975 respondents each rated four vignettes in which a radio station is accused of an infraction, with the infraction, the station's funding and the accuser randomized independently. Respondents chose what the government should do on a five-point scale: nothing, a written warning, a fine, a temporary shutdown, or a permanent shutdown. The pre-registered hypothesis was that hate speech would increase support for harsher restrictions. The paper's ordered logit, with respondent controls, country fixed effects and standard errors clustered by respondent, estimates a hate-speech coefficient of 0.012 (SE 0.048) relative to not paying taxes, and the paper concludes that respondents ``see hate speech and tax evasion as equally deserving of punishment.''
 
-
-\begin{figure}
-  \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_tomz_empirical.pdf}
-  \end{center}
-  \caption{Category Specific Effects on \citet{Tomz2020a}}\label{fig:tomz_empirical}
-  \vspace{0.5em}
-  \footnotesize
-  \begin{flushleft}
-    \textit{Note:} This figure reports the estimated category-specific treatment effects in replication of \citet{Tomz2020a}. Points denote category specific effect estimates and error bars indicate Bootstrapped 95\% Confidence Intervals.
-  \end{flushleft}
-\end{figure}
-
-Figure~\ref{fig:tomz_empirical} compares the estimated category-specific treatment effects obtained from the empirical distribution estimator, ordered probit, ordered logit, and the two proposed flow-based estimators. Overall, the estimated treatment effects are remarkably consistent across estimation methods. All five approaches indicate that the treatment shifts respondents away from the highest levels of support for military intervention and toward lower response categories, with only modest differences in the estimated magnitudes. The structured flow estimator closely tracks the estimates produced by the classical ordered response models, while the model-free specification yields slightly greater uncertainty but no substantial change in the qualitative pattern of results.
-
-This application illustrates an important point. Flexible estimation is not intended to replace conventional ordered response models regardless of context. Rather, it provides a robustness check against restrictive modeling assumptions. In this case, the substantive conclusions appear largely insensitive to the assumed latent error distribution, suggesting that the conventional ordered response models provide an adequate approximation for the observed data. The proposed estimator therefore reproduces the existing substantive findings while demonstrating that they are robust to substantially weaker distributional assumptions.
-
-\subsection{\citet{Mattingly2025a}: Authoritarian Propaganda and Public Opinion}
-\label{subsec:mattingly}
-
-I next apply the flexible estimation framework to the survey experiment conducted by \citet{Mattingly2025a}, which examines the persuasive power of authoritarian state media on foreign public opinion. In this study, respondents were exposed to Chinese state propaganda and subsequently asked to report their relative preference for the United States versus the Chinese political system on a six-category ordinal scale, ranging from \emph{Strongly Prefer the US} (Category 1) to \emph{Strongly Prefer China} (Category 6). Standard empirical practice in this literature relies on ordered probit and logit models to estimate these persuasive treatment effects. 
+I apply the threshold flow to the paper's specification ($N=17{,}781$ respondent-vignettes), with the five infraction indicators shifting the thresholds and all other attributes, respondent covariates and country indicators entering the index; BIC selects $K=2$. Figure~\ref{fig:muzzling} reports the effects of hate speech relative to not paying taxes. Ordered logit reproduces the paper's null in every category. The threshold flow and the nonparametric estimates agree closely and show a different picture: hate speech reduces the share of respondents choosing a fine by 15 percentage points (95\% CI $-17.6$ to $-12.9$) and moves them in both directions, toward a written warning ($+6.0$ points) and toward temporary ($+3.7$) and permanent ($+5.3$) shutdowns. The treatment therefore polarizes responses. The category effects change sign twice, which Proposition~\ref{prop:singlecross} shows no location-shift model can represent, and ordered logit averages the two movements into an estimate of zero. % [PENDING] update to B = 1000 and add the LR test of delta = 0
 
 \begin{figure}[ht]
   \begin{center}
-  \includegraphics[width=0.95\textwidth]{../figures/fig_mattingly_empirical.pdf}
+  \includegraphics[width=0.95\textwidth]{../figures/fig_muzzling_threshold_flow.pdf}
   \end{center}
-  \caption{Category-Specific Effects in \citet{Mattingly2025a}}\label{fig:mattingly_empirical}
+  \caption{Effects of Hate Speech Relative to Not Paying Taxes in \citet{Conroy-Krutz2025a}}\label{fig:muzzling}
   \vspace{0.5em}
   \footnotesize
   \begin{flushleft}
-    \textit{Note:} This figure reports the estimated category-specific treatment effects in the replication of \citet{Mattingly2025a}. Points denote category-specific average marginal effects, and error bars indicate bootstrapped 95\% confidence intervals.
+    \textit{Note:} Effects on the probability of each response category (top) and of responding at or above each category (bottom). Nonparametric: conjoint average marginal component effects estimated by linear probability models on the category indicators. Ordered logit: the paper's specification. Threshold flow: infraction indicators shift the thresholds, $K=2$. 95\% percentile bootstrap intervals, resampling respondents.
   \end{flushleft}
 \end{figure}
 
-As shown in Figure~\ref{fig:mattingly_empirical}, all five estimators robustly agree on the broad direction of the treatment effect: the propaganda successfully shifts public opinion away from the US and toward China. Reassuringly, the overall qualitative pattern is stable across specifications, suggesting that the primary experimental finding is not a fragile artifact of a single statistical model. 
+The substantive implication differs from the paper's conclusion. Hate speech is not judged as equivalent to tax evasion: it divides respondents, with more of them calling for leniency and more calling for closing the station. A mean-based analysis, including the linear models and marginal means reported in the paper's appendix, cannot detect this pattern either, because the movements toward both ends offset each other on the numerical scale.
 
-However, relaxing the rigid parametric constraints reveals a subtle but substantively interesting refinement in the estimated locus of persuasion. Standard parametric ordered models, by assuming a parallel shift of a fixed symmetric latent distribution, imply a relatively uniform movement of probability mass across the entire scale. Consequently, the ordered probit estimates a substantial 17 percentage point drop in the extreme \emph{Strongly Prefer US} category, but a near-zero effect on the moderate \emph{Somewhat Prefer US} category. 
+\subsection{\citet{Carey2025a}: Fact-Checking Election Fraud Claims}
+\label{subsec:nczkch}
 
-By contrast, the flexible flow-based estimators suggest a more nuanced pattern of persuasion where treatment response may be heterogeneous across the distribution. While the confidence intervals are wide and overlap across estimators, the point estimates from the structured flow suggest a more moderate shift. The estimated drop in the extreme \emph{Strongly Prefer US} category is somewhat smaller (11 percentage points), while a notable 5 percentage point decrease is detected in the moderate \emph{Somewhat Prefer US} category. Additionally, the positive mass gained on the right side of the scale is concentrated slightly more heavily in the moderate \emph{Somewhat Prefer China} category under the flow estimators. 
+\citet{Carey2025a} study whether corrections of false claims about election fraud change beliefs, using a YouGov panel of Arizona residents after the 2022 election. In the second wave, respondents were randomly assigned to read a fact-check of claims of fraud in the Arizona election or a placebo article. The outcome is agreement, on a four-point scale, that Katie Hobbs won the governorship because of fraud and is not the rightful winner. The authors estimate the effect by OLS on the four-point scale, controlling for the first-wave treatment arms and for pre-treatment covariates selected by the lasso from a list of thirty demographic, partisan and attitudinal measures. I follow their specification exactly: the same outcome coding, the same sample, the first-wave treatment indicators, and the twenty-three covariates selected by a cross-validated lasso with their candidate list.
 
-While these differences do not overturn the original study's core finding that propaganda is persuasive, they suggest that conventional parametric models may slightly smooth over fine-grained variations in how soft supporters versus entrenched partisans respond to treatment. Substantively, the flexible model's estimates are consistent with a pattern where persuasion is concentrated among moderate leaners and soft opponents, while entrenched partisans are somewhat more resistant to the treatment.
+% [PENDING] Results of the authors'-specification run (replication_results/effflow_NCZKCH_w2_factcheck_AZgov_fraud_auth.csv,
+% B = 1000, BIC K and K = 1), figure figures/fig_eff_ncz_azgov_category.pdf (to be regenerated for the _auth run).
+\textbf{[Results pending: threshold flow on the authors' specification.]}
 
-Finally, this application provides an empirical illustration of the bias-variance tradeoff discussed in Section~\ref{sec:estimation}. While both the structured and model-free flows point toward the same pattern of moderate persuasion, the fully nonparametric model-free flow exhibits significantly larger uncertainty at the tails (e.g., in the \emph{Strongly Prefer China} category). The structured flow, by retaining the linear index to pool information across covariates, achieves much tighter confidence intervals. This supports our recommendation that the structured flow serves as a highly practical middle ground for analyzing moderate-sized survey experiments, offering distributional flexibility without sacrificing statistical precision.
+% ---- Previous applications (Tomz & Weeks; Mattingly), kept for reference; Tomz may move to the appendix ----
+% The simulation study examined the finite-sample performance of the proposed estimator under controlled data-generating processes where the true response distribution is known. This section investigates its practical implications using two published survey experiments. The applications were selected because both analyze ordinal outcomes using standard causal designs, yet they represent contrasting empirical settings. In one application, the estimated treatment effects are largely stable across modeling assumptions, whereas in the other, relaxing the parametric assumptions underlying conventional ordered response models leads to substantively different conclusions. Throughout, I report category-specific average marginal effects obtained by regression standardization together with nonparametric bootstrap confidence intervals.
+%
+% \subsection{\citet{Tomz2020a}: Human Rights and Support for Military Intervention}
+% \label{subsec:tomz}
+%
+% I first revisit the survey experiment of \citet{Tomz2020a}, which examines how information about foreign governments’ human rights records influences public support for military intervention. Respondents were randomly assigned to treatment conditions describing the target country’s human rights practices and subsequently reported their level of support for military action using a five-category ordinal response scale. The original analysis estimated treatment effects using conventional approaches based on ordinal response models.
+%
+%
+% \begin{figure}
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_tomz_empirical.pdf}
+%   \end{center}
+%   \caption{Category Specific Effects on \citet{Tomz2020a}}\label{fig:tomz_empirical}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%     \textit{Note:} This figure reports the estimated category-specific treatment effects in replication of \citet{Tomz2020a}. Points denote category specific effect estimates and error bars indicate Bootstrapped 95\% Confidence Intervals.
+%   \end{flushleft}
+% \end{figure}
+%
+% Figure~\ref{fig:tomz_empirical} compares the estimated category-specific treatment effects obtained from the empirical distribution estimator, ordered probit, ordered logit, and the two proposed flow-based estimators. Overall, the estimated treatment effects are remarkably consistent across estimation methods. All five approaches indicate that the treatment shifts respondents away from the highest levels of support for military intervention and toward lower response categories, with only modest differences in the estimated magnitudes. The structured flow estimator closely tracks the estimates produced by the classical ordered response models, while the model-free specification yields slightly greater uncertainty but no substantial change in the qualitative pattern of results.
+%
+% This application illustrates an important point. Flexible estimation is not intended to replace conventional ordered response models regardless of context. Rather, it provides a robustness check against restrictive modeling assumptions. In this case, the substantive conclusions appear largely insensitive to the assumed latent error distribution, suggesting that the conventional ordered response models provide an adequate approximation for the observed data. The proposed estimator therefore reproduces the existing substantive findings while demonstrating that they are robust to substantially weaker distributional assumptions.
+%
+% \subsection{\citet{Mattingly2025a}: Authoritarian Propaganda and Public Opinion}
+% \label{subsec:mattingly}
+%
+% I next apply the flexible estimation framework to the survey experiment conducted by \citet{Mattingly2025a}, which examines the persuasive power of authoritarian state media on foreign public opinion. In this study, respondents were exposed to Chinese state propaganda and subsequently asked to report their relative preference for the United States versus the Chinese political system on a six-category ordinal scale, ranging from \emph{Strongly Prefer the US} (Category 1) to \emph{Strongly Prefer China} (Category 6). Standard empirical practice in this literature relies on ordered probit and logit models to estimate these persuasive treatment effects. 
+%
+% \begin{figure}[ht]
+%   \begin{center}
+%   \includegraphics[width=0.95\textwidth]{../figures/fig_mattingly_empirical.pdf}
+%   \end{center}
+%   \caption{Category-Specific Effects in \citet{Mattingly2025a}}\label{fig:mattingly_empirical}
+%   \vspace{0.5em}
+%   \footnotesize
+%   \begin{flushleft}
+%     \textit{Note:} This figure reports the estimated category-specific treatment effects in the replication of \citet{Mattingly2025a}. Points denote category-specific average marginal effects, and error bars indicate bootstrapped 95\% confidence intervals.
+%   \end{flushleft}
+% \end{figure}
+%
+% As shown in Figure~\ref{fig:mattingly_empirical}, all five estimators robustly agree on the broad direction of the treatment effect: the propaganda successfully shifts public opinion away from the US and toward China. Reassuringly, the overall qualitative pattern is stable across specifications, suggesting that the primary experimental finding is not a fragile artifact of a single statistical model. 
+%
+% However, relaxing the rigid parametric constraints reveals a subtle but substantively interesting refinement in the estimated locus of persuasion. Standard parametric ordered models, by assuming a parallel shift of a fixed symmetric latent distribution, imply a relatively uniform movement of probability mass across the entire scale. Consequently, the ordered probit estimates a substantial 17 percentage point drop in the extreme \emph{Strongly Prefer US} category, but a near-zero effect on the moderate \emph{Somewhat Prefer US} category. 
+%
+% By contrast, the flexible flow-based estimators suggest a more nuanced pattern of persuasion where treatment response may be heterogeneous across the distribution. While the confidence intervals are wide and overlap across estimators, the point estimates from the structured flow suggest a more moderate shift. The estimated drop in the extreme \emph{Strongly Prefer US} category is somewhat smaller (11 percentage points), while a notable 5 percentage point decrease is detected in the moderate \emph{Somewhat Prefer US} category. Additionally, the positive mass gained on the right side of the scale is concentrated slightly more heavily in the moderate \emph{Somewhat Prefer China} category under the flow estimators. 
+%
+% While these differences do not overturn the original study's core finding that propaganda is persuasive, they suggest that conventional parametric models may slightly smooth over fine-grained variations in how soft supporters versus entrenched partisans respond to treatment. Substantively, the flexible model's estimates are consistent with a pattern where persuasion is concentrated among moderate leaners and soft opponents, while entrenched partisans are somewhat more resistant to the treatment.
+%
+% Finally, this application provides an empirical illustration of the bias-variance tradeoff discussed in Section~\ref{sec:estimation}. While both the structured and model-free flows point toward the same pattern of moderate persuasion, the fully nonparametric model-free flow exhibits significantly larger uncertainty at the tails (e.g., in the \emph{Strongly Prefer China} category). The structured flow, by retaining the linear index to pool information across covariates, achieves much tighter confidence intervals. This supports our recommendation that the structured flow serves as a highly practical middle ground for analyzing moderate-sized survey experiments, offering distributional flexibility without sacrificing statistical precision.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
 Ordinal outcomes are among the most common outcome measures in political science, yet they present distinctive challenges for causal inference because the observed response categories reveal only the ordering of an underlying latent attitude. This paper revisited the classical identification result that latent treatment effects are identified only up to location and scale and argued that probability-based causal quantities defined on the observed ordinal responses provide a natural target for empirical analysis. Building on this perspective, I developed a flexible likelihood-based framework that estimates the conditional ordinal response distribution while relaxing the restrictive distributional assumptions imposed by conventional ordered response models.
 
-The proposed framework retains the familiar latent-variable representation underlying ordered logit and ordered probit while replacing the fixed latent error distribution with a conditional normalizing flow. This construction preserves exact likelihood-based inference and accommodates both structured latent-index models and fully flexible conditional response distributions within a common estimation procedure. Rather than treating flexibility as an end in itself, the framework allows researchers to relax only those assumptions that are most difficult to justify while preserving the interpretability and statistical efficiency of classical ordinal response models.
+The proposed threshold flow retains the familiar latent-variable representation underlying ordered logit while replacing the fixed latent error distribution with a monotone normalizing flow and allowing the treatment to shift the response thresholds. This construction preserves exact likelihood-based inference, nests ordered logit as a testable special case, and leaves the treatment's effect on the response distribution unrestricted while pooling covariates through a single index. Rather than treating flexibility as an end in itself, the framework allows researchers to relax only those assumptions that are most difficult to justify while preserving the interpretability and statistical efficiency of classical ordinal response models.
 
-The simulation study and empirical applications illustrate the practical consequences of this approach. When the assumptions underlying ordered response models are approximately correct, the proposed estimator performs comparably to conventional methods. When the latent response distribution departs from these assumptions, however, flexible estimation substantially improves recovery of both the conditional ordinal response distribution and the resulting distributional causal effects. The empirical applications further demonstrate that the sensitivity of substantive conclusions to distributional assumptions varies across studies. In some settings, conventional ordered response models provide essentially the same conclusions as the proposed estimator. In others, relaxing the latent error distribution meaningfully changes where in the ordinal response distribution treatment effects are estimated to occur.
+% [PENDING] revise the first sentences once the Monte Carlo results are in.
+The empirical applications illustrate the two practical consequences of this approach. When the treatment moves respondents in more than one direction, as hate speech does in \citet{Conroy-Krutz2025a}, ordered logit can report no effect where the response distribution changes substantially, and the threshold flow recovers the pattern found by nonparametric estimates. When the ordered model's restrictions are approximately satisfied, the threshold flow reproduces the nonparametric estimates with tighter confidence intervals, because it pools covariate information through a single index.
 
 More broadly, this paper argues that the conditional ordinal response distribution, rather than any single latent coefficient, should be viewed as the primary statistical object for causal inference with ordinal outcomes. Once this distribution has been estimated, a wide range of scientifically meaningful causal summaries, including category-specific effects, cumulative treatment effects, and other distributional functionals, follow naturally through standardization. This perspective separates the statistical problem of estimating the response distribution from the substantive problem of selecting the causal quantity most appropriate for a particular research question.
 
-Several extensions remain for future work. The framework developed here assumes a common reporting function across respondents, whereas heterogeneous reporting behavior and measurement error remain important challenges for many survey instruments. Extending the proposed approach to multiple-item ordinal outcomes, integrating it with doubly robust estimation for observational studies, and developing formal specification diagnostics for parametric ordinal response models represent promising directions for future research.
+Several extensions remain for future work. The framework developed here assumes a common reporting function across respondents, whereas heterogeneous reporting behavior and measurement error remain important challenges for many survey instruments. Extending the proposed approach to multiple-item ordinal outcomes, implementing the augmented estimator of Remark~\ref{rem:augmented}, which is robust to misspecification in randomized experiments, and integrating the flow with doubly robust estimation for observational studies represent promising directions for future research.
 
 As ordinal outcomes continue to play a central role in political science, the goal need not be to replace familiar ordered response models, but to extend them. Flexible likelihood-based estimation offers a practical way to preserve the strengths of classical ordinal models while reducing their dependence on restrictive distributional assumptions, thereby providing more robust causal inference when the underlying response process is uncertain.
 
